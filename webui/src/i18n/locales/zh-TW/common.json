@@ -804,7 +804,18 @@
       "submitted": "已傳送至瀏覽器。若未顯示，請檢查系統通知和勿擾設定。",
       "completed": "任務已完成，點選查看結果。",
       "failed": "任務失敗，點選查看詳情。",
-      "interrupted": "任務需要處理，點選繼續。"
+      "interrupted": "任務需要處理，點選繼續。",
+      "webpush": {
+        "title": "此裝置的 Web 推送",
+        "help": "即使關閉此分頁也能收到推送。每個裝置需單獨註冊。",
+        "enable": "啟用 Web 推送",
+        "disable": "停用 Web 推送",
+        "previews": "顯示推送預覽",
+        "previewsHelp": "在通知中顯示簡短結果或問題。關閉時發送通用訊息。",
+        "test": "發送測試推送",
+        "unsupported": "此瀏覽器尚不支援 Web 推送。請試試 Chrome。",
+        "enrolled": "此裝置已註冊。"
+      }
     },
     "appearance": {
       "background": "背景圖片",
@@ -2253,7 +2264,9 @@
       },
       "waitingForConnection": "正在等待連線恢復…",
       "offlineBeforeSending": "閘道已中斷連線，正在等待重新連線…",
-      "pasteOutsideWorkspace": "路徑不在目前工作目錄內，已保留為純文字。"
+      "pasteOutsideWorkspace": "路徑不在目前工作目錄內，已保留為純文字。",
+      "webpushWatch": "完成後通知我",
+      "webpushWatchHint": "當此任務完成或需要輸入時推送一次通知。"
     },
     "scrollToBottom": "捲動到底部",
     "returnToLive": "回到即時對話",

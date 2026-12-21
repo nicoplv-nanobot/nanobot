@@ -140,7 +140,10 @@ class WebUIOutboundDelivery:
         temporary_chats: WebUITemporaryChats,
         session_projection: WebUISessionProjection,
         dialogues: ActiveDialogueFeed | None = None,
+        webpush: Any = None,
     ) -> None:
+        self._webpush = webpush
+        self._last_answer_text: dict[str, str] = {}
         self._dialogues = dialogues
         self._transport = transport
         self._history_locks: weakref.WeakValueDictionary[str, asyncio.Lock] = weakref.WeakValueDictionary()
@@ -485,6 +488,17 @@ class WebUIOutboundDelivery:
                 persistence="turn_complete", metadata=msg.metadata,
                 turn_owner=turn_owner if isinstance(turn_owner, str) else None,
             )
+            if self._webpush is not None:
+                try:
+                    await self._webpush.on_turn_end(
+                        msg.chat_id,
+                        turn_id=turn_id if isinstance(turn_id, str) else None,
+                        outcome=event.outcome,
+                        answer_text=self._last_answer_text.get(msg.chat_id),
+                        title=None, summary=event.failure_message,
+                    )
+                except Exception:
+                    logger.exception("Web Push turn-end handling failed for {}", msg.chat_id)
             await self.session_updated(msg.chat_id, scope=scope)
             return
         if isinstance(event, SessionUpdatedEvent):
@@ -636,6 +650,8 @@ class WebUIOutboundDelivery:
             await self._fanout(recipients, body, label=" ", on_sent=msg.confirm_sent if msg.sent is not None else None)
             return
         guarded_receipt = notification_id is not None and bool(msg.metadata.get(HISTORY_GENERATION_METADATA_KEY))
+        if not progress and msg.content:
+            self._last_answer_text[msg.chat_id] = msg.content
         persisted = await self._persist_turn_transcript_event(
             msg.chat_id, body, metadata=msg.metadata,
             phase="activity" if progress else "answer", include_source=True,
@@ -696,6 +712,8 @@ class WebUIOutboundDelivery:
             if delta:
                 buffered.chunks.append(delta)
             completed_text = "".join(buffered.chunks)
+            if completed_text:
+                self._last_answer_text[chat_id] = completed_text
             rewritten = await self._rewrite_markdown_images(completed_text)
             if delta or rewritten != completed_text:
                 payload["text"] = rewritten

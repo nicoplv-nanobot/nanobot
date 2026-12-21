@@ -804,7 +804,18 @@
       "submitted": "ブラウザーに送信しました。表示されない場合は、システムの通知とおやすみモードを確認してください。",
       "completed": "タスクが完了しました。クリックして結果を確認。",
       "failed": "タスクが失敗しました。クリックして詳細を確認。",
-      "interrupted": "対応が必要です。クリックして続行。"
+      "interrupted": "対応が必要です。クリックして続行。",
+      "webpush": {
+        "title": "このデバイスの Web Push",
+        "help": "タブを閉じていても通知を受け取れます。各デバイスで個別に登録します。",
+        "enable": "Web Push を有効にする",
+        "disable": "Web Push を無効にする",
+        "previews": "プッシュのプレビューを表示",
+        "previewsHelp": "通知に短い結果や質問を表示します。オフの場合は汎用メッセージを送信します。",
+        "test": "テスト通知を送信",
+        "unsupported": "このブラウザは Web Push に対応していません。Chrome を試してください。",
+        "enrolled": "このデバイスは登録済みです。"
+      }
     },
     "appearance": {
       "background": "背景画像",
@@ -2253,7 +2264,9 @@
       },
       "waitingForConnection": "接続の回復を待っています…",
       "offlineBeforeSending": "ゲートウェイが切断されました。再接続を待っています…",
-      "pasteOutsideWorkspace": "パスが現在の作業ディレクトリ外のため、プレーンテキストとして保持しました。"
+      "pasteOutsideWorkspace": "パスが現在の作業ディレクトリ外のため、プレーンテキストとして保持しました。",
+      "webpushWatch": "完了時に通知",
+      "webpushWatchHint": "このタスクが終わるか入力が必要になったときに一度通知します。"
     },
     "scrollToBottom": "一番下へスクロール",
     "returnToLive": "最新表示に戻る",

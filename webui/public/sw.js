@@ -74,6 +74,19 @@ self.addEventListener("message", (event) => {
   ));
 });
 
+self.addEventListener("push", (event) => {
+  if (!event.data) return;
+  let data;
+  try { data = event.data.json(); } catch { return; }
+  const url = notificationTarget(data.url);
+  if (!url || typeof data.title !== "string" || typeof data.body !== "string"
+    || data.title.length > 160 || data.body.length > 300 || typeof data.key !== "string") return;
+  event.waitUntil(self.registration.showNotification(data.title, {
+    body: data.body, tag: data.key, icon: "/brand/nanobot_icon_192.png",
+    data: { url, key: data.key },
+  }));
+});
+
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const url = notificationTarget(event.notification.data?.url);

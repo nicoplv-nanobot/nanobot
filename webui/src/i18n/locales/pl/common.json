@@ -873,7 +873,18 @@
       "submitted": "Wysłano do przeglądarki. Jeśli nic się nie pojawi, sprawdź ustawienia powiadomień systemowych i trybu „Nie przeszkadzać”.",
       "completed": "Zadanie ukończone. Kliknij, aby zobaczyć wynik.",
       "failed": "Zadanie nie powiodło się. Kliknij, aby poznać szczegóły.",
-      "interrupted": "Zadanie wymaga uwagi. Kliknij, aby kontynuować."
+      "interrupted": "Zadanie wymaga uwagi. Kliknij, aby kontynuować.",
+      "webpush": {
+        "title": "Web Push na tym urządzeniu",
+        "help": "Otrzymuj powiadomienia nawet przy zamkniętej karcie. Każde urządzenie rejestruje się osobno.",
+        "enable": "Włącz Web Push",
+        "disable": "Wyłącz Web Push",
+        "previews": "Pokaż podgląd",
+        "previewsHelp": "Krótki wynik lub pytanie. Wyłączone wysyła ogólny komunikat.",
+        "test": "Wyślij test",
+        "unsupported": "Ta przeglądarka jeszcze nie obsługuje Web Push. Wypróbuj Chrome.",
+        "enrolled": "To urządzenie jest zarejestrowane."
+      }
     },
     "appearance": {
       "background": "Tło",
@@ -2255,7 +2266,9 @@
       },
       "waitingForConnection": "Oczekiwanie na przywrócenie połączenia…",
       "offlineBeforeSending": "Utracono połączenie z bramą. Oczekiwanie na ponowne połączenie…",
-      "pasteOutsideWorkspace": "Ścieżka prowadzi poza bieżący obszar roboczy. Wklejono ją jako zwykły tekst."
+      "pasteOutsideWorkspace": "Ścieżka prowadzi poza bieżący obszar roboczy. Wklejono ją jako zwykły tekst.",
+      "webpushWatch": "Powiadom, gdy gotowe",
+      "webpushWatchHint": "Jeden push, gdy zadanie się zakończy lub będzie wymagało odpowiedzi."
     },
     "scrollToBottom": "Przewiń na dół",
     "returnToLive": "Wróć do najnowszych wiadomości",

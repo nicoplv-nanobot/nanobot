@@ -804,7 +804,18 @@
       "submitted": "Dikirim ke browser. Jika tidak muncul, periksa notifikasi sistem dan mode Jangan Ganggu.",
       "completed": "Tugas selesai. Klik untuk melihat hasilnya.",
       "failed": "Tugas gagal. Klik untuk melihat detailnya.",
-      "interrupted": "Tugas perlu perhatian. Klik untuk melanjutkan."
+      "interrupted": "Tugas perlu perhatian. Klik untuk melanjutkan.",
+      "webpush": {
+        "title": "Web Push di perangkat ini",
+        "help": "Dapatkan push bahkan saat tab ditutup. Setiap perangkat mendaftar terpisah.",
+        "enable": "Aktifkan Web Push",
+        "disable": "Nonaktifkan Web Push",
+        "previews": "Tampilkan pratinjau push",
+        "previewsHelp": "Tampilkan hasil atau pertanyaan singkat. Mati mengirim pesan umum.",
+        "test": "Kirim uji coba",
+        "unsupported": "Browser ini belum mendukung Web Push. Coba Chrome.",
+        "enrolled": "Perangkat ini sudah terdaftar."
+      }
     },
     "appearance": {
       "background": "Gambar latar",
@@ -2253,7 +2264,9 @@
       },
       "waitingForConnection": "Menunggu koneksi pulih…",
       "offlineBeforeSending": "Gateway terputus. Menunggu sambung ulang…",
-      "pasteOutsideWorkspace": "Jalur berada di luar direktori kerja saat ini; dipertahankan sebagai teks biasa."
+      "pasteOutsideWorkspace": "Jalur berada di luar direktori kerja saat ini; dipertahankan sebagai teks biasa.",
+      "webpushWatch": "Beri tahu saat selesai",
+      "webpushWatchHint": "Satu push saat tugas ini selesai atau butuh input."
     },
     "scrollToBottom": "Gulir ke bawah",
     "returnToLive": "Kembali ke siaran langsung",

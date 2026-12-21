@@ -804,7 +804,18 @@
       "submitted": "Transmise au navigateur. Si elle n’apparaît pas, vérifiez les notifications système et le mode Ne pas déranger.",
       "completed": "Tâche terminée. Cliquez pour voir le résultat.",
       "failed": "La tâche a échoué. Cliquez pour les détails.",
-      "interrupted": "La tâche demande votre attention. Cliquez pour continuer."
+      "interrupted": "La tâche demande votre attention. Cliquez pour continuer.",
+      "webpush": {
+        "title": "Notifications push sur cet appareil",
+        "help": "Recevez une notification meme avec l'onglet ferme. Chaque appareil s'enregistre separement.",
+        "enable": "Activer les notifications push",
+        "disable": "Desactiver les notifications push",
+        "previews": "Afficher l'aperçu des notifications",
+        "previewsHelp": "Afficher un court resultat ou une question. Désactive : message generique.",
+        "test": "Envoyer un test",
+        "unsupported": "Ce navigateur ne prend pas encore en charge les notifications push. Essayez Chrome.",
+        "enrolled": "Cet appareil est enregistre."
+      }
     },
     "appearance": {
       "background": "Image de fond",
@@ -2253,7 +2264,9 @@
       },
       "waitingForConnection": "En attente du rétablissement de la connexion…",
       "offlineBeforeSending": "Passerelle déconnectée. En attente de reconnexion…",
-      "pasteOutsideWorkspace": "Le chemin se trouve hors du répertoire de travail actuel ; conservé en texte brut."
+      "pasteOutsideWorkspace": "Le chemin se trouve hors du répertoire de travail actuel ; conservé en texte brut.",
+      "webpushWatch": "Prévenir quand c'est terminé",
+      "webpushWatchHint": "Recevoir une notification unique quand cette tâche se termine ou demande une action."
     },
     "scrollToBottom": "Faire défiler vers le bas",
     "returnToLive": "Revenir au direct",

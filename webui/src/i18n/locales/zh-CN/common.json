@@ -873,7 +873,18 @@
       "submitted": "已发送至浏览器。若未显示，请检查系统通知和勿扰设置。",
       "completed": "任务已完成，点击查看结果。",
       "failed": "任务失败，点击查看详情。",
-      "interrupted": "任务需要处理，点击继续。"
+      "interrupted": "任务需要处理，点击继续。",
+      "webpush": {
+        "title": "此设备的 Web 推送",
+        "help": "即使关闭此标签页也能收到推送。每个设备需单独注册。",
+        "enable": "启用 Web 推送",
+        "disable": "停用 Web 推送",
+        "previews": "显示推送预览",
+        "previewsHelp": "在通知中显示简短结果或问题。关闭时发送通用消息。",
+        "test": "发送测试推送",
+        "unsupported": "此浏览器尚不支持 Web 推送。请试试 Chrome。",
+        "enrolled": "此设备已注册。"
+      }
     },
     "appearance": {
       "background": "背景图片",
@@ -2253,7 +2264,9 @@
       },
       "waitingForConnection": "正在等待连接恢复…",
       "offlineBeforeSending": "网关已断开，正在等待重新连接…",
-      "pasteOutsideWorkspace": "路径不在当前工作目录内，保留为纯文本。"
+      "pasteOutsideWorkspace": "路径不在当前工作目录内，保留为纯文本。",
+      "webpushWatch": "完成后通知我",
+      "webpushWatchHint": "当此任务完成或需要输入时推送一次通知。"
     },
     "scrollToBottom": "滚动到底部",
     "returnToLive": "回到实时对话",

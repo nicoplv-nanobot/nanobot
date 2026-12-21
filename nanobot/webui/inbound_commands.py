@@ -1133,6 +1133,54 @@ class WebUICommandRouter:
         if action.startswith("profile_import.") and not self._http_router.allow_profile_import(connection):
             await self.send_webui_response(connection, request_id, status=403, message="access_denied")
             return
+        if action.startswith("webpush."):
+            service = self.gateway.webpush
+            if service is None:
+                await self.send_webui_response(connection, request_id, status=503, message="webpush unavailable")
+                return
+            try:
+                if action == "webpush.status":
+                    await self.send_webui_response(connection, request_id, result=service.status())
+                elif action == "webpush.subscribe":
+                    keys = payload.get("keys")
+                    if not isinstance(keys, dict) or not isinstance(payload.get("endpoint"), str) or not isinstance(payload.get("device_id"), str):
+                        await self.send_webui_response(connection, request_id, status=400, message="invalid subscription")
+                        return
+                    service.subscribe(endpoint=payload["endpoint"], keys=keys, device_id=payload["device_id"],
+                                      locale=str(payload.get("locale") or "en"), previews=payload.get("previews") is not False)
+                    await self.send_webui_response(connection, request_id, result={"ok": True})
+                elif action == "webpush.unsubscribe":
+                    if isinstance(payload.get("endpoint"), str):
+                        service.unsubscribe(payload["endpoint"])
+                    await self.send_webui_response(connection, request_id, result={"ok": True})
+                elif action == "webpush.set_previews":
+                    if isinstance(payload.get("endpoint"), str) and isinstance(payload.get("previews"), bool):
+                        service.set_previews(payload["endpoint"], payload["previews"])
+                    await self.send_webui_response(connection, request_id, result={"ok": True})
+                elif action == "webpush.test":
+                    if isinstance(payload.get("endpoint"), str):
+                        await service.send_test(payload["endpoint"])
+                    await self.send_webui_response(connection, request_id, result={"ok": True})
+                elif action == "webpush.watch":
+                    chat_id = payload.get("chat_id")
+                    if not isinstance(chat_id, str) or not chat_id:
+                        await self.send_webui_response(connection, request_id, status=400, message="invalid chat_id")
+                        return
+                    armed = service.arm_watch(chat_id, turn_id=payload.get("turn_id") if isinstance(payload.get("turn_id"), str) else None,
+                                              title=payload.get("title") if isinstance(payload.get("title"), str) else None,
+                                              summary=payload.get("summary") if isinstance(payload.get("summary"), str) else None)
+                    await self.send_webui_response(connection, request_id, result={"armed": armed, "has_watch": service.has_watch(chat_id)})
+                elif action == "webpush.unwatch":
+                    chat_id = payload.get("chat_id")
+                    if isinstance(chat_id, str):
+                        service.cancel_watch(chat_id)
+                    await self.send_webui_response(connection, request_id, result={"ok": True})
+                else:
+                    await self.send_webui_response(connection, request_id, status=400, message="unknown webpush action")
+            except ValueError as exc:
+                await self.send_webui_response(connection, request_id, status=400, message=str(exc))
+            return
+
         if action == "attachment.inspect":
             chat_id, path = payload.get("chat_id"), payload.get("path")
             channel_key = channel_session_key(chat_id)

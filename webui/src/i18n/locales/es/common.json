@@ -804,7 +804,18 @@
       "submitted": "Enviada al navegador. Si no aparece, comprueba las notificaciones del sistema y el modo No molestar.",
       "completed": "Tarea completada. Haz clic para ver el resultado.",
       "failed": "La tarea falló. Haz clic para ver los detalles.",
-      "interrupted": "La tarea necesita atención. Haz clic para continuar."
+      "interrupted": "La tarea necesita atención. Haz clic para continuar.",
+      "webpush": {
+        "title": "Web Push en este dispositivo",
+        "help": "Recibe notificaciones aunque la pestaña esté cerrada. Cada dispositivo se registra por separado.",
+        "enable": "Activar Web Push",
+        "disable": "Desactivar Web Push",
+        "previews": "Mostrar vista previa",
+        "previewsHelp": "Muestra un resultado o pregunta breve. Si está desactivado, se envía un mensaje genérico.",
+        "test": "Enviar prueba",
+        "unsupported": "Este navegador aún no admite Web Push. Prueba con Chrome.",
+        "enrolled": "Este dispositivo está registrado."
+      }
     },
     "appearance": {
       "background": "Imagen de fondo",
@@ -2253,7 +2264,9 @@
       },
       "waitingForConnection": "Esperando a que se restablezca la conexión…",
       "offlineBeforeSending": "Gateway desconectado. Esperando reconexión…",
-      "pasteOutsideWorkspace": "La ruta está fuera del directorio de trabajo actual; se mantuvo como texto plano."
+      "pasteOutsideWorkspace": "La ruta está fuera del directorio de trabajo actual; se mantuvo como texto plano.",
+      "webpushWatch": "Avísame al terminar",
+      "webpushWatchHint": "Recibe un aviso cuando esta tarea termine o necesite tu respuesta."
     },
     "scrollToBottom": "Desplazarse al final",
     "returnToLive": "Volver al directo",

@@ -873,7 +873,18 @@
       "submitted": "Nosūtīts pārlūkprogrammai. Ja nekas neparādās, pārbaudiet sistēmas paziņojumus un režīmu Netraucēt.",
       "completed": "Uzdevums pabeigts. Noklikšķiniet, lai skatītu rezultātu.",
       "failed": "Uzdevums neizdevās. Noklikšķiniet, lai skatītu detaļas.",
-      "interrupted": "Uzdevumam nepieciešama uzmanība. Noklikšķiniet, lai turpinātu."
+      "interrupted": "Uzdevumam nepieciešama uzmanība. Noklikšķiniet, lai turpinātu.",
+      "webpush": {
+        "title": "Web Push šajā ierīcē",
+        "help": "Saņemiet paziņojumus pat ar aizvērtu cilni. Katra ierīce reģistrējas atsevišķi.",
+        "enable": "Ieslēgt Web Push",
+        "disable": "Izslēgt Web Push",
+        "previews": "Rādīt priekšskatījumu",
+        "previewsHelp": "Rāda īsu rezultātu vai jautājumu. Izslēgts — vispārīgs ziņojums.",
+        "test": "Nosūtīt testu",
+        "unsupported": "Šis pārlūks vēl neatbalsta Web Push. Mēģiniet Chrome.",
+        "enrolled": "Šī ierīce ir reģistrēta."
+      }
     },
     "appearance": {
       "background": "Fons",
@@ -2254,7 +2265,9 @@
       },
       "waitingForConnection": "Gaida savienojuma atjaunošanos…",
       "offlineBeforeSending": "Vārteja atvienota. Gaida atkārtotu savienošanos…",
-      "pasteOutsideWorkspace": "Ceļš atrodas ārpus pašreizējās darbvietas; saglabāts kā vienkāršs teksts."
+      "pasteOutsideWorkspace": "Ceļš atrodas ārpus pašreizējās darbvietas; saglabāts kā vienkāršs teksts.",
+      "webpushWatch": "Paziņot, kad gatavs",
+      "webpushWatchHint": "Viens paziņojums, kad uzdevums pabeigts vai vajag ievadi."
     },
     "scrollToBottom": "Ritināt uz leju",
     "returnToLive": "Atgriezties pie jaunākajiem ziņojumiem",

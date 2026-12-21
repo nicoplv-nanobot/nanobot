@@ -1,7 +1,7 @@
 import type { ModelOptionsControlProps } from "@/components/thread/ModelOptionsControl";
 import { AnimatedPresencePanel, BlurMorph, RollingNumber, useMotionAllowed } from "@/components/ui/motion-primitives";
 import { pastedFilePath, PastedPathRange, type LocalAttachment } from "../../../../packages/client-events/attachments";
-import { AttachIcon, Maximize2, Minimize2, ToolRunIcon, X } from "@/icons";
+import { AttachIcon, BellRing, Maximize2, Minimize2, ToolRunIcon, X } from "@/icons";
 import {
   memo,
   useCallback,
@@ -146,6 +146,8 @@ interface ThreadComposerProps {
   sessions?: readonly ChatSummary[];
   skills?: SkillSummary[];
   onStop?: () => void;
+  webpushWatch?: boolean;
+  onWebpushWatchToggle?: () => void;
   onCancelSend?: () => void;
   stopPending?: boolean;
   stopHint?: string;
@@ -256,6 +258,8 @@ export const ThreadComposer = memo(function ThreadComposer({
   sessions = [],
   skills = [],
   onStop,
+  webpushWatch = false,
+  onWebpushWatchToggle,
   onCancelSend,
   stopPending = false,
   stopHint,
@@ -1327,6 +1331,32 @@ export const ThreadComposer = memo(function ThreadComposer({
             ) : null}
             {!mobileInlineThread ? modelControl : null}
             {!usageInMeta ? usageControl : null}
+            {isStreaming && onWebpushWatchToggle ? (
+              <TooltipProvider>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="icon"
+                      aria-label={t("thread.composer.webpushWatch")}
+                      aria-pressed={webpushWatch ?? false}
+                      onClick={onWebpushWatchToggle}
+                      className={cn(
+                        "thread-composer-action thread-composer-round-action touch-target shrink-0 rounded-full",
+                        webpushWatch
+                          ? "bg-foreground text-background hover:bg-foreground/90 hover:text-background"
+                          : "text-muted-foreground hover:text-foreground",
+                        isHero ? "h-8 w-8" : "h-9 w-9",
+                      )}
+                    >
+                      <BellRing className="h-4 w-4" aria-hidden />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="top">{t("thread.composer.webpushWatchHint")}</TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
+            ) : null}
             <TooltipProvider>
               <Tooltip>
                 <TooltipTrigger asChild>

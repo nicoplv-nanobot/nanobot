@@ -873,7 +873,18 @@
       "submitted": "Skickat till webbläsaren. Om inget visas, kontrollera systemaviseringar och Stör ej.",
       "completed": "Uppgiften är klar. Klicka för att se resultatet.",
       "failed": "Uppgiften misslyckades. Klicka för detaljer.",
-      "interrupted": "Uppgiften kräver din uppmärksamhet. Klicka för att fortsätta."
+      "interrupted": "Uppgiften kräver din uppmärksamhet. Klicka för att fortsätta.",
+      "webpush": {
+        "title": "Web Push på den här enheten",
+        "help": "Få notiser även när fliken är stängd. Varje enhet registrerar sig separat.",
+        "enable": "Aktivera Web Push",
+        "disable": "Inaktivera Web Push",
+        "previews": "Visa push-förhandsgranskning",
+        "previewsHelp": "Visa kort resultat eller fråga. Av skickar ett generiskt meddelande.",
+        "test": "Skicka test",
+        "unsupported": "Den här webbläsaren stöder ännu inte Web Push. Prova Chrome.",
+        "enrolled": "Den här enheten är registrerad."
+      }
     },
     "appearance": {
       "background": "Bakgrund",
@@ -2253,7 +2264,9 @@
       },
       "waitingForConnection": "Väntar på att anslutningen ska återställas…",
       "offlineBeforeSending": "Gateway frånkopplad. Väntar på återanslutning…",
-      "pasteOutsideWorkspace": "Sökvägen ligger utanför den aktuella arbetsytan och behålls som vanlig text."
+      "pasteOutsideWorkspace": "Sökvägen ligger utanför den aktuella arbetsytan och behålls som vanlig text.",
+      "webpushWatch": "Meddela när klart",
+      "webpushWatchHint": "Få en push när den här uppgiften är klar eller behöver input."
     },
     "scrollToBottom": "Rulla längst ned",
     "returnToLive": "Återgå till live",

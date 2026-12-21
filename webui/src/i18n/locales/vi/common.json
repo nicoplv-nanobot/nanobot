@@ -804,7 +804,18 @@
       "submitted": "Đã gửi đến trình duyệt. Nếu không thấy, hãy kiểm tra thông báo hệ thống và chế độ Không làm phiền.",
       "completed": "Tác vụ đã hoàn tất. Nhấp để xem kết quả.",
       "failed": "Tác vụ thất bại. Nhấp để xem chi tiết.",
-      "interrupted": "Tác vụ cần chú ý. Nhấp để tiếp tục."
+      "interrupted": "Tác vụ cần chú ý. Nhấp để tiếp tục.",
+      "webpush": {
+        "title": "Web Push trên thiết bị này",
+        "help": "Nhận thông báo ngay cả khi đã đóng tab. Mỗi thiết bị đăng ký riêng.",
+        "enable": "Bật Web Push",
+        "disable": "Tắt Web Push",
+        "previews": "Hiện xem trước push",
+        "previewsHelp": "Hiện kết quả hoặc câu hỏi ngắn. Tắt sẽ gửi thông báo chung.",
+        "test": "Gửi thử",
+        "unsupported": "Trình duyệt này chưa hỗ trợ Web Push. Hãy thử Chrome.",
+        "enrolled": "Thiết bị này đã đăng ký."
+      }
     },
     "appearance": {
       "background": "Ảnh nền",
@@ -2253,7 +2264,9 @@
       },
       "waitingForConnection": "Đang chờ khôi phục kết nối…",
       "offlineBeforeSending": "Gateway đã ngắt kết nối. Đang chờ kết nối lại…",
-      "pasteOutsideWorkspace": "Đường dẫn nằm ngoài thư mục làm việc hiện tại; đã giữ nguyên dạng văn bản thuần."
+      "pasteOutsideWorkspace": "Đường dẫn nằm ngoài thư mục làm việc hiện tại; đã giữ nguyên dạng văn bản thuần.",
+      "webpushWatch": "Báo khi xong",
+      "webpushWatchHint": "Nhận một thông báo khi tác vụ này xong hoặc cần bạn."
     },
     "scrollToBottom": "Cuộn xuống cuối",
     "returnToLive": "Quay lại trực tiếp",

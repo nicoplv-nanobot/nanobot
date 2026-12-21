@@ -24,6 +24,7 @@ from nanobot.webui.session_search import SESSION_SEARCH_PATH, SessionSearchHTTP
 from nanobot.webui.settings_services import WebUISettingsServices
 from nanobot.webui.temporary_chats import WebUITemporaryChats
 from nanobot.webui.transcript import WebUITranscriptRecorder
+from nanobot.webui.webpush import WebPushService
 from nanobot.webui.workspaces import WebUIWorkspaceController
 from nanobot.webui.ws_http import GatewayHTTPHandler
 
@@ -64,6 +65,7 @@ class GatewayServices:
     pending_automations_for_session: PendingAutomationLookup | None
     subagent_service: SubagentService | None = None
     enqueue_if_idle: EnqueueIfIdle | None = None
+    webpush: WebPushService | None = None
 
     async def handle_body_request(self, request: web.BaseRequest) -> web.StreamResponse:
         if request.raw_path == SESSION_SEARCH_PATH:
@@ -189,6 +191,11 @@ def build_gateway_services(
         log=logger,
     )
     endpoint = WebUIGatewayEndpoint(config=config, http=http, tokens=tokens)
+    try:
+        webpush = WebPushService((config_path or get_config_path()).parent / "webui")
+    except Exception:
+        logger.warning("Web Push unavailable; continuing without it", exc_info=True)
+        webpush = None
     return GatewayServices(
         http=http,
         endpoint=endpoint,
@@ -209,4 +216,5 @@ def build_gateway_services(
         pending_automations_for_session=pending_automations_for_session,
         subagent_service=subagent_service,
         enqueue_if_idle=enqueue_if_idle,
+        webpush=webpush,
     )

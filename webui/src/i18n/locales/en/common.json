@@ -873,7 +873,18 @@
       "submitted": "Sent to the browser. If nothing appears, check system notifications and Do Not Disturb.",
       "completed": "Task completed. Click to view the result.",
       "failed": "Task failed. Click for details.",
-      "interrupted": "Task needs attention. Click to continue."
+      "interrupted": "Task needs attention. Click to continue.",
+      "webpush": {
+        "title": "Web Push on this device",
+        "help": "Get a push even when this tab is closed. Each device enrolls separately.",
+        "enable": "Enable Web Push",
+        "disable": "Disable Web Push",
+        "previews": "Show push previews",
+        "previewsHelp": "Show a short result or question in the notification. Off sends a generic message.",
+        "test": "Send test push",
+        "unsupported": "This browser doesn't support Web Push yet. Try Chrome.",
+        "enrolled": "This device is enrolled."
+      }
     },
     "appearance": {
       "background": "Background",
@@ -2253,7 +2264,9 @@
       },
       "waitingForConnection": "Waiting for connection to restore…",
       "offlineBeforeSending": "Gateway disconnected. Waiting to reconnect…",
-      "pasteOutsideWorkspace": "Path is outside the current workspace; kept as plain text."
+      "pasteOutsideWorkspace": "Path is outside the current workspace; kept as plain text.",
+      "webpushWatch": "Notify me when done",
+      "webpushWatchHint": "Push me once when this task finishes or needs input."
     },
     "scrollToBottom": "Scroll to bottom",
     "returnToLive": "Return to live",

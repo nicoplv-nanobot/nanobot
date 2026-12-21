@@ -4,10 +4,13 @@ import { SettingsGroup, SettingsRow, SettingsSectionTitle } from "@/components/s
 import { ToggleButton } from "@/components/ui/toggle-button";
 import type { LocalPreferences } from "@/lib/local-preferences";
 import { BrowserNotificationSettings } from "./BrowserNotificationSettings";
+import { WebPushSettings } from "./WebPushSettings";
+import type { NanobotClient } from "@/lib/nanobot-client";
 
-export function NotificationSettings({ localPrefs, onChangeLocalPrefs }: {
+export function NotificationSettings({ localPrefs, onChangeLocalPrefs, client }: {
   localPrefs: LocalPreferences;
   onChangeLocalPrefs: Dispatch<SetStateAction<LocalPreferences>>;
+  client?: NanobotClient;
 }) {
   const { t } = useTranslation();
   return (
@@ -16,6 +19,10 @@ export function NotificationSettings({ localPrefs, onChangeLocalPrefs }: {
         <SettingsSectionTitle>{t("settings.notifications.scope")}</SettingsSectionTitle>
         <SettingsGroup>
           <BrowserNotificationSettings localPrefs={localPrefs} onChangeLocalPrefs={onChangeLocalPrefs} />
+          <div className="settings-list-inset" aria-hidden="true">
+            <div className="border-t border-border/40" />
+          </div>
+          {client ? <WebPushSettings client={client} /> : null}
           <div className="settings-list-inset" aria-hidden="true">
             <div className="border-t border-border/40" />
           </div>

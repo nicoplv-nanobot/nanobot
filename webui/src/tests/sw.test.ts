@@ -187,6 +187,22 @@ describe("browser notification worker", () => {
     expect(await send(visibleSw, { key: "test-1", test: true })).toHaveBeenCalledWith("submitted");
   });
 
+  it("shows Web Push payloads and rejects unsafe push data", async () => {
+    const sw = loadSw();
+    await sw.fire("push", {
+      data: {
+        json: () => ({ title: "nanobot", body: "Task completed", url, key: "webpush:one" }),
+      },
+    });
+    expect(sw.showNotification).toHaveBeenCalledWith("nanobot", expect.objectContaining({
+      body: "Task completed", tag: "webpush:one", data: { url, key: "webpush:one" },
+    }));
+    await sw.fire("push", {
+      data: { json: () => ({ title: "nanobot", body: "x", url: "https://evil.example/#x", key: "bad" }) },
+    });
+    expect(sw.showNotification).toHaveBeenCalledTimes(1);
+  });
+
   it("routes notification clicks to safe targets, focuses the originating tab, and rejects unsafe destinations", async () => {
     const testSw = loadSw();
     for (const section of ["notifications", "appearance"]) {
