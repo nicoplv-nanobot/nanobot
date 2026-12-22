@@ -81,7 +81,7 @@ def _default_sender(subscription_info: dict[str, Any], payload: str, private_key
         response = webpush(
             subscription_info=subscription_info,
             data=payload,
-            vapid=vapid,
+            vapid_private_key=vapid,
             vapid_claims=claims,
             ttl=60,
             timeout=10,
@@ -321,7 +321,7 @@ class WebPushService:
 
     async def _send_one(self, sub: Subscription, payload: str) -> None:
         info = {"endpoint": sub.endpoint, "keys": sub.keys}
-        claims = {"sub": self._contact, "exp": str(int(self._clock()) + 3600)}
+        claims = {"sub": self._contact, "exp": int(self._clock()) + 3600}
         for attempt in range(MAX_SEND_ATTEMPTS):
             try:
                 status = await asyncio.to_thread(self._sender, info, payload, self._private_pem, claims)

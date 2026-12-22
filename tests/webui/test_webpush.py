@@ -147,6 +147,7 @@ def test_default_sender_loads_pem_key(tmp_path, monkeypatch):
         await svc.stop()
 
     asyncio.run(_run())
-    assert captured["vapid"].subject == "mailto:nanobot@localhost"
+    assert "vapid" not in captured  # pywebpush 1.14 uses vapid_private_key
+    assert captured["vapid_private_key"].subject == "mailto:nanobot@localhost"
     assert captured["vapid_claims"]["sub"] == "mailto:nanobot@localhost"
 
