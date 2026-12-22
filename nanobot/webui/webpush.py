@@ -85,6 +85,7 @@ def _default_sender(subscription_info: dict[str, Any], payload: str, private_key
             vapid_claims=claims,
             ttl=60,
             timeout=10,
+            headers={"Urgency": "high"},
         )
     except WebPushException as exc:
         status = getattr(exc, "response", None)
