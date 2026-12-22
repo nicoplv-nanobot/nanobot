@@ -110,6 +110,8 @@ interface ThreadComposerProps {
     options?: SendOptions,
   ) => boolean | void | Promise<boolean | void>;
   disabled?: boolean;
+  /** A live ``ask_user`` prompt owns the composer area: freeze editing, keep Stop. */
+  askUserActive?: boolean;
   autoFocus?: boolean;
   onNavigationFocus?: () => void;
   placeholder?: string;
@@ -220,6 +222,7 @@ function VoiceRecordingMeter({
 export const ThreadComposer = memo(function ThreadComposer({
   onSend,
   disabled,
+  askUserActive = false,
   autoFocus = true,
   onNavigationFocus,
   placeholder,
@@ -356,7 +359,8 @@ export const ThreadComposer = memo(function ThreadComposer({
     onSendAttempt: focusTextarea,
   }, temporaryQueueChatId);
   const queuedPrompt = queueSnapshot.prompt;
-  const interactionDisabled = !!disabled || sendPending || queueSnapshot.sending;
+  const baseInteractionDisabled = !!disabled || sendPending || queueSnapshot.sending;
+  const interactionDisabled = baseInteractionDisabled || askUserActive;
   const sendDisabled = interactionDisabled || modelSwitchPending || stopPending;
   useEffect(() => {
     if (queueSnapshot.error) reportError(queueSnapshot.error);
@@ -977,7 +981,7 @@ export const ThreadComposer = memo(function ThreadComposer({
     ? (connectionOffline ? t("thread.composer.offlineBeforeSending") : t("thread.composer.voice.hint"))
     : voiceButtonLabel;
   const showStopButton = !!onCancelSend || (isStreaming && !!onStop && !canSend);
-  const stopDisabled = !onCancelSend && (interactionDisabled || stopPending);
+  const stopDisabled = !onCancelSend && (baseInteractionDisabled || stopPending);
   const actionState: ComposerActionState = showVoiceButton
     ? voiceState === "transcribing" ? "busy" : isRecording ? "recording" : "voice"
     : showStopButton ? stopPending ? "busy" : "stop" : canSend || !isStreaming ? "send" : "busy";

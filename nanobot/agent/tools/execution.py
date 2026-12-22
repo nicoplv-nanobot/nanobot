@@ -73,6 +73,28 @@ async def execute_tool_calls(
         }
     tool_results: list[ToolCallResult | None] = [None] * len(tool_calls)
 
+    # ask_user waits for a human decision. A sibling call in the same round
+    # would run without the model seeing the answer, so reject the whole
+    # round before executing anything.
+    ask_user_calls = [
+        tool_call for tool_call in tool_calls
+        if discovery_target(tools, tool_call)[1].name == "ask_user"
+    ]
+    if ask_user_calls and len(tool_calls) != 1:
+        message = with_tool_error_hint(
+            "ask_user must be called alone. Retry with a single grouped ask_user "
+            "call containing all questions."
+        )
+        for index, tool_call in enumerate(tool_calls):
+            tool_results[index] = ToolCallResult(
+                tool_call,
+                message,
+                {"name": tool_call.name, "status": "error", "detail": "ask_user must be called alone"},
+            )
+        if tool_results and on_settled is not None:
+            await on_settled([result for result in tool_results if result is not None])
+        return
+
     async def execute(
         index: int,
         tool_call: ToolCallRequest,
@@ -250,7 +272,29 @@ async def _execute_tool_call_inner(
         detail = "(empty)"
     elif len(detail) > 120:
         detail = detail[:120] + "..."
+    if tool_call.name == "ask_user":
+        detail = _ask_user_detail(result)
     return result, {"name": tool_call.name, "status": "ok", "detail": detail}
+
+
+def _ask_user_detail(result: Any) -> str:
+    # Keep answer bodies out of progress events and trace previews.
+    import json as _json
+
+    try:
+        payload = _json.loads(result) if isinstance(result, str) else result
+    except (TypeError, ValueError):
+        return "ask_user"
+    if not isinstance(payload, dict):
+        return "ask_user"
+    status = payload.get("status")
+    if status == "answered":
+        answers = payload.get("answers")
+        count = len(answers) if isinstance(answers, list) else 0
+        return f"answered {count} question(s)"
+    if isinstance(status, str) and status in {"dismissed", "cancelled"}:
+        return status
+    return "ask_user"
 
 
 def is_ssrf_violation(text: str) -> bool:

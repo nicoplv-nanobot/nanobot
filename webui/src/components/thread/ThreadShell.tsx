@@ -21,6 +21,8 @@ import type { ComposerDraftStore, DraftQuote } from "@/lib/composer-draft";
 import { SelectionToolbarContext } from "./selection-toolbar-context";
 import { QuoteHighlights, revealQuote } from "./quote-ranges";
 import { ThreadComposer } from "@/components/thread/ThreadComposer";
+import { AskUserPanel } from "@/components/thread/AskUserPanel";
+import { useAskUser } from "@/hooks/useAskUser";
 import { ShakeBox } from "@/components/ui/motion-primitives";
 import { useGatewayOfflineState } from "@/hooks/useGatewayOfflineState";
 import { ComposerUsagePopover, preloadContextInspector, type ComposerUsageControl } from "@/components/thread/ComposerUsagePopover";
@@ -338,8 +340,10 @@ function ThreadShellContent({
   const draft = useThreadDraft({ session, temporaryChatEnabled, draftStore }, thread.delivery, t);
   const {
     activeDraftStore, draftKey, persistDraft, quotedContext, setQuotedContext, quotedUnits,
-    handleQuoteSelection, composerFocusSignal, showThreadToastRef, restoreRevision,
+    handleQuoteSelection, composerFocusSignal, setComposerFocusSignal, showThreadToastRef, restoreRevision,
   } = draft;
+  const askUserSnapshot = useAskUser(chatId);
+  const askUserActive = !!askUserSnapshot.state?.pending;
   const model = useThreadModel({
     session, temporary, settingsSnapshot, settingsLoading, onInspectImagePreset, onOpenModelSettings,
   }, stream, t);
@@ -497,8 +501,18 @@ function ThreadShellContent({
           <SubagentTaskDock inputKey={subagentInputKey} />
         </Suspense>
       ) : null}
+      <AskUserPanel
+        chatId={chatId}
+        active={composerActive}
+        onPromptClosed={() => setComposerFocusSignal((signal) => signal + 1)}
+      />
+      {/* While a prompt is pending it owns the bottom of the stack, so the
+          composer is unmounted (its draft flushes to the draft store on
+          unmount) instead of shown frozen; the panel takes its place. */}
+      {!askUserActive && (
       <ThreadComposer
         key={`${form.id}:${restoreRevision}`}
+        askUserActive={askUserActive}
         draftKey={draftKey}
         draftStore={activeDraftStore}
         persistDraft={persistDraft}
@@ -563,6 +577,7 @@ function ThreadShellContent({
           focusRequest: composerFocusSignal,
         }}
       />
+      )}
     </ShakeBox>
   );
 

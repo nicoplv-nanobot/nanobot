@@ -1972,13 +1972,25 @@ class AgentLoop:
             and not (request_metadata.get(SUBAGENT_RUN_META) or request_metadata.get(BACKGROUND_CHECK_META))
             and not (active_session_key is not None and is_internal_session(active_session_key))
         )
+        # ask_user only ever waits on a capable, authenticated WebUI client
+        # in a saved, foreground chat; the admission layer sets the flag.
+        ask_user_eligible = (
+            foreground
+            and request_ctx.channel == "websocket"
+            and request_metadata.get("ask_user_v1") is True
+            and request_ctx.session_generation is not None
+            and request_ctx.persist_session
+        )
+        disabled_tools: set[str] = set() if foreground else {"clock"}
+        if not ask_user_eligible:
+            disabled_tools.add("ask_user")
         run_ctx = _RunnerExecutionContext(
             settings=self.settings_store.current,
             request_ctx=request_ctx,
             effective_scope=effective_scope,
             effective_tools=tool_view(
                 self._session_tools(tools, session),
-                disabled=frozenset() if foreground else frozenset({"clock"}),
+                disabled=frozenset(disabled_tools),
             ),
             include_memory=session is None or session.policy.persist,
             retain_session_state=self._should_retain_session_state(

@@ -2878,5 +2878,24 @@
       "cancel": "Anuluj",
       "switchDirectory": "Zmień katalog"
     }
+  },
+  "askUser": {
+    "title": "Pytanie",
+    "progress": "{{current}} z {{total}}",
+    "waiting": "Oczekiwanie na Twoją odpowiedź",
+    "recommended": "Zalecane",
+    "customPlaceholder": "Wpisz własną odpowiedź...",
+    "customLabel": "Twoja odpowiedź",
+    "back": "Wstecz",
+    "next": "Dalej",
+    "submit": "Wyślij",
+    "dismiss": "Pomiń",
+    "dismissConfirm": "Porzucić wpisane odpowiedzi i pominąć to pytanie?",
+    "dismissConfirmAction": "Pomiń mimo to",
+    "keepAnswering": "Kontynuuj odpowiadanie",
+    "answerRequired": "Najpierw wybierz odpowiedź lub wpisz własną.",
+    "sendFailed": "Nie udało się wysłać odpowiedzi. Sprawdź połączenie i spróbuj ponownie.",
+    "dismissFailed": "Nie udało się pominąć pytania. Spróbuj ponownie.",
+    "panelLabel": "Pytania asystenta"
   }
 }

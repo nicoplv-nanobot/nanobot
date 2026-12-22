@@ -80,6 +80,10 @@ async function loadFixture() {
         <LongUserMessageFixture parameters={parameters} />
       </MessageEditingProvider>);
     }
+    case "ask-user": {
+      const { AskUserFixture } = await import("./ask-user-fixture");
+      return <AskUserFixture />;
+    }
     case "composer-action": {
       const { ComposerActionFixture, installMissingMicrophonePreview } = await import("./composer-action-fixture");
       if (parameters.get("voiceError") === "noDevice") installMissingMicrophonePreview();

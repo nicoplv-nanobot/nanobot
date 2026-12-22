@@ -2858,5 +2858,24 @@
       "cancel": "Hủy",
       "switchDirectory": "Đổi thư mục"
     }
+  },
+  "askUser": {
+    "title": "Một câu hỏi",
+    "progress": "{{current}} / {{total}}",
+    "waiting": "Đang chờ câu trả lời của bạn",
+    "recommended": "Khuyên dùng",
+    "customPlaceholder": "Nhập câu trả lời tùy chỉnh...",
+    "customLabel": "Câu trả lời của bạn",
+    "back": "Quay lại",
+    "next": "Tiếp theo",
+    "submit": "Gửi",
+    "dismiss": "Bỏ qua",
+    "dismissConfirm": "Bỏ các câu trả lời đã nhập và bỏ qua câu hỏi này?",
+    "dismissConfirmAction": "Vẫn bỏ qua",
+    "keepAnswering": "Tiếp tục trả lời",
+    "answerRequired": "Hãy chọn một đáp án hoặc nhập câu trả lời trước.",
+    "sendFailed": "Không gửi được câu trả lời. Kiểm tra kết nối và thử lại.",
+    "dismissFailed": "Không bỏ qua được câu hỏi. Thử lại.",
+    "panelLabel": "Câu hỏi của trợ lý"
   }
 }

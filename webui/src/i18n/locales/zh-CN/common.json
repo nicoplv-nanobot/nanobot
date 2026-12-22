@@ -2858,5 +2858,24 @@
       "cancel": "取消",
       "switchDirectory": "切换目录"
     }
+  },
+  "askUser": {
+    "title": "提问",
+    "progress": "{{current}} / {{total}}",
+    "waiting": "等待你的回答",
+    "recommended": "推荐",
+    "customPlaceholder": "输入自定义答案...",
+    "customLabel": "你的回答",
+    "back": "返回",
+    "next": "下一步",
+    "submit": "提交",
+    "dismiss": "忽略",
+    "dismissConfirm": "放弃已填的回答并忽略这个问题吗？",
+    "dismissConfirmAction": "仍然忽略",
+    "keepAnswering": "继续回答",
+    "answerRequired": "请先选择或输入一个回答。",
+    "sendFailed": "回答发送失败，请检查连接后重试。",
+    "dismissFailed": "无法忽略这个问题，请重试。",
+    "panelLabel": "助手的问题"
   }
 }

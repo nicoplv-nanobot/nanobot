@@ -2858,5 +2858,24 @@
       "cancel": "Avbryt",
       "switchDirectory": "Byt katalog"
     }
+  },
+  "askUser": {
+    "title": "En fråga",
+    "progress": "{{current}} av {{total}}",
+    "waiting": "Väntar på ditt svar",
+    "recommended": "Rekommenderat",
+    "customPlaceholder": "Skriv ett eget svar...",
+    "customLabel": "Ditt svar",
+    "back": "Tillbaka",
+    "next": "Nästa",
+    "submit": "Skicka",
+    "dismiss": "Hoppa över",
+    "dismissConfirm": "Kasta dina svar och hoppa över den här frågan?",
+    "dismissConfirmAction": "Hoppa över ändå",
+    "keepAnswering": "Fortsätt svara",
+    "answerRequired": "Välj ett svar eller skriv ett först.",
+    "sendFailed": "Kunde inte skicka dina svar. Kontrollera anslutningen och försök igen.",
+    "dismissFailed": "Kunde inte hoppa över frågan. Försök igen.",
+    "panelLabel": "Assistentens frågor"
   }
 }

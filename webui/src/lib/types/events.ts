@@ -1,4 +1,5 @@
 import type { NotificationEvent, RecoveryState } from "../../../../packages/client-events/notifications";
+import type { AskUserState } from "../../../../packages/client-events/ask-user";
 import type { SessionModelOptions, WorkspaceScopePayload } from "../../../../packages/client-core/sessions";
 import type {
   UITurnPhase, TurnUsage, UIMediaAttachment, UICliAppAttachment, UIMcpPresetAttachment,
@@ -43,7 +44,9 @@ export type InboundEvent =
       live_turn_ids?: string[];
       recovery_state?: RecoveryState;
       usage?: TurnUsage;
+      ask_user_state?: AskUserState;
     }
+  | ({ event: "ask_user_state" } & AskUserState)
   | {
       event: "message_accepted";
       chat_id: string;
@@ -232,7 +235,7 @@ export type ThreadProjectionEvent = Extract<
 
 export type Outbound =
   | import("../../../../packages/client-core/gateway-requests").GatewayRequest
-  | { type: "attach"; chat_id: string; include_streams?: true }
+  | { type: "attach"; chat_id: string; include_streams?: true; ask_user_v1?: true }
   | { type: "set_sidebar_state"; state: SidebarStatePayload }
   | { type: "get_active_dialogues" }
   | ({ type: "update_active_dialogue"; key: string } & ActiveDialogueIntent)
@@ -254,4 +257,5 @@ export type Outbound =
       workspace_scope?: WorkspaceScopePayload;
       turn_id?: string;
       webui?: true;
+      ask_user_v1?: true;
     };

@@ -2868,5 +2868,24 @@
       "cancel": "Atcelt",
       "switchDirectory": "Mainīt mapi"
     }
+  },
+  "askUser": {
+    "title": "Jautājums",
+    "progress": "{{current}} no {{total}}",
+    "waiting": "Gaida jūsu atbildi",
+    "recommended": "Ieteikts",
+    "customPlaceholder": "Ierakstiet pielāgotu atbildi...",
+    "customLabel": "Jūsu atbilde",
+    "back": "Atpakaļ",
+    "next": "Tālāk",
+    "submit": "Sūtīt",
+    "dismiss": "Izlaist",
+    "dismissConfirm": "Atmest ievadītās atbildes un izlaid šo jautājumu?",
+    "dismissConfirmAction": "Izlaist tomēr",
+    "keepAnswering": "Turpināt atbildēt",
+    "answerRequired": "Vispirms izvēlieties atbildi vai ierakstiet to.",
+    "sendFailed": "Neizdevās nosūtīt atbildes. Pārbaudiet savienojumu un mēģiniet vēlreiz.",
+    "dismissFailed": "Neizdevās izlaist jautājumu. Mēģiniet vēlreiz.",
+    "panelLabel": "Asistenta jautājumi"
   }
 }

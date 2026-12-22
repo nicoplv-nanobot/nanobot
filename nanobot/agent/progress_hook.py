@@ -135,6 +135,9 @@ class AgentProgressHook(AgentHook):
                     await self._publish(ProgressEvent(content=thought))
 
         for tc in context.tool_calls:
+            if tc.name == "ask_user":
+                logger.info("Tool call: ask_user(...) [content hidden]")
+                continue
             args_str = (
                 json.dumps(tc.arguments, ensure_ascii=False)[:200]
                 if self._log_content else "[content hidden]"

@@ -2858,5 +2858,24 @@
       "cancel": "Batal",
       "switchDirectory": "Ganti direktori"
     }
+  },
+  "askUser": {
+    "title": "Satu pertanyaan",
+    "progress": "{{current}} dari {{total}}",
+    "waiting": "Menunggu jawaban Anda",
+    "recommended": "Direkomendasikan",
+    "customPlaceholder": "Ketik jawaban kustom...",
+    "customLabel": "Jawaban Anda",
+    "back": "Kembali",
+    "next": "Berikutnya",
+    "submit": "Kirim",
+    "dismiss": "Lewati",
+    "dismissConfirm": "Buang jawaban yang sudah diisi dan lewati pertanyaan ini?",
+    "dismissConfirmAction": "Lewati tetap",
+    "keepAnswering": "Lanjut menjawab",
+    "answerRequired": "Pilih jawaban atau ketik jawaban terlebih dahulu.",
+    "sendFailed": "Jawaban tidak dapat dikirim. Periksa koneksi dan coba lagi.",
+    "dismissFailed": "Pertanyaan tidak dapat dilewati. Coba lagi.",
+    "panelLabel": "Pertanyaan asisten"
   }
 }

@@ -8,6 +8,7 @@ from loguru import logger
 
 from nanobot.bus.events import InboundMessage, OutboundMessage
 from nanobot.bus.outbound_events import outbound_message_for_event
+from nanobot.bus.user_questions import UserQuestionBroker
 from nanobot.events import AgentEvent
 from nanobot.runtime_admission import RuntimeAdmission
 
@@ -22,6 +23,7 @@ class MessageBus:
         self.outbound: asyncio.Queue[OutboundMessage] = asyncio.Queue()
         self._handlers: list[EventHandler] = []
         self._pending: set[asyncio.Task[None]] = set()
+        self.user_questions = UserQuestionBroker()
         self.prepare_outbound: Callable[[OutboundMessage], OutboundMessage] | None = None
 
     async def publish_inbound(self, msg: InboundMessage) -> None:
