@@ -10,13 +10,16 @@ import threading
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from functools import cache
 from pathlib import Path
-from typing import Any
-from urllib.parse import quote, urlsplit
+from typing import TYPE_CHECKING, Any
+from urllib.parse import urlsplit
+from uuid import uuid4
 
 from loguru import logger
 
-from nanobot.webui.session_identity import webui_session_key
+if TYPE_CHECKING:
+    from nanobot.webui.notifications import Notice, TaskIdentity
 
 MAX_TITLE_CHARS = 60
 MAX_BODY_CHARS = 120
@@ -51,8 +54,8 @@ def preview_excerpt(raw: str | None, *, max_chars: int = MAX_BODY_CHARS, max_lin
     """Plain-text preview matching webui/src/lib/notification-excerpt.ts limits."""
     if not raw:
         return None
-    text = re.sub(r"```[\s\S]*?```", " ", raw)
-    text = re.sub(r"<(think(?:ing)?|thought)(?:\s[^>]*)?>[\s\S]*?</\1>", "", text, flags=re.IGNORECASE)
+    text = re.sub(r"```[\s\S]*?(?:```|\Z)", " ", raw)
+    text = re.sub(r"<(think(?:ing)?|thought)(?:\s[^>]*)?>[\s\S]*?(?:</\1>|\Z)", "", text, flags=re.IGNORECASE)
     lines: list[str] = []
     for line in text.splitlines():
         line = re.sub(r"^(?:>\s*)+", "", line.strip())
@@ -77,21 +80,32 @@ class Subscription:
     locale: str
     previews: bool
     enabled: bool
+    preview_synced: bool
+
+
+@cache
+def _notification_strings() -> dict[str, dict[str, str]]:
+    return json.loads(Path(__file__).with_name("notification_copy.json").read_text(encoding="utf-8"))
+
+
+def notification_copy(locale: str, kind: str) -> str:
+    copies = _notification_strings()
+    return (copies.get(locale) or copies.get(locale.split("-")[0]) or copies["en"])[kind]
 
 
 @dataclass(frozen=True)
-class Watch:
-    chat_id: str
-    turn_id: str | None
+class TaskSettlement:
+    automatic: bool | None
+    requested: bool
+    conditional: bool
     title: str | None
     summary: str | None
-    expires_at: float
 
 
 @dataclass(frozen=True)
 class PendingPush:
     subscription: Subscription
-    payload: str
+    payload: str | Notice
     result: asyncio.Future[int] | None = None
 
 
@@ -166,6 +180,9 @@ class WebPushService:
         self._private_pem, self._public_key = self._load_or_create_keys()
         self._state_dir.mkdir(parents=True, exist_ok=True)
         self._init_db()
+        from nanobot.webui.notifications import NotificationManager
+
+        self.notifications = NotificationManager(self)
 
     # -- keys ------------------------------------------------------------
     @staticmethod
@@ -219,28 +236,36 @@ class WebPushService:
                     keys_json TEXT NOT NULL,
                     device_id TEXT NOT NULL,
                     locale TEXT NOT NULL DEFAULT 'en',
-                    previews INTEGER NOT NULL DEFAULT 1,
+                    previews INTEGER NOT NULL DEFAULT 0,
+                    preview_synced INTEGER NOT NULL DEFAULT 0,
                     enabled INTEGER NOT NULL DEFAULT 1,
                     updated_at REAL NOT NULL
                 );
-                CREATE TABLE IF NOT EXISTS watches (
-                    chat_id TEXT PRIMARY KEY,
-                    turn_id TEXT,
-                    title TEXT,
-                    summary TEXT,
-                    expires_at REAL NOT NULL
+                CREATE TABLE IF NOT EXISTS notification_policy (
+                    id INTEGER PRIMARY KEY CHECK(id=1),
+                    automatic INTEGER NOT NULL
                 );
-                CREATE TABLE IF NOT EXISTS sent_milestones (
-                    chat_id TEXT NOT NULL,
-                    milestone_id TEXT NOT NULL,
-                    PRIMARY KEY (chat_id, milestone_id)
+                CREATE TABLE IF NOT EXISTS notification_tasks (
+                    chat_id TEXT NOT NULL, generation TEXT NOT NULL, turn_id TEXT NOT NULL,
+                    title TEXT, summary TEXT, requested INTEGER NOT NULL, conditional INTEGER NOT NULL,
+                    settled INTEGER NOT NULL DEFAULT 0, expires_at REAL NOT NULL,
+                    PRIMARY KEY (chat_id, generation, turn_id)
                 );
+                CREATE INDEX IF NOT EXISTS notification_tasks_expiry ON notification_tasks(expires_at);
+                CREATE TABLE IF NOT EXISTS notification_milestones (id TEXT PRIMARY KEY, expires_at REAL NOT NULL);
+                CREATE INDEX IF NOT EXISTS notification_milestones_expiry ON notification_milestones(expires_at);
+                -- An unbound legacy watch cannot be safely matched to an outcome.
+                DROP TABLE IF EXISTS watches;
+                DROP TABLE IF EXISTS sent_milestones;
                 """
             )
+            if "preview_synced" not in {row[1] for row in conn.execute("PRAGMA table_info(subscriptions)")}:
+                # Preserve the old choice for reconciliation, but send generic content until synced.
+                conn.execute("ALTER TABLE subscriptions ADD COLUMN preview_synced INTEGER NOT NULL DEFAULT 0")
 
     # -- subscriptions ---------------------------------------------------
     def subscribe(self, *, endpoint: str, keys: Mapping[str, str], device_id: str,
-                  locale: str = "en", previews: bool = True) -> None:
+                  locale: str = "en", previews: bool = False) -> None:
         if not _valid_endpoint(endpoint) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", device_id):
             raise ValueError("invalid or unsupported push subscription")
         for name, length in (("p256dh", 65), ("auth", 16)):
@@ -253,11 +278,11 @@ class WebPushService:
         with self._lock, self._connect() as conn:
             conn.execute("DELETE FROM subscriptions WHERE device_id=? AND endpoint<>?", (device_id, endpoint))
             conn.execute(
-                "INSERT INTO subscriptions (endpoint, keys_json, device_id, locale, previews, enabled, updated_at)"
-                " VALUES (?, ?, ?, ?, ?, 1, ?)"
+                "INSERT INTO subscriptions (endpoint, keys_json, device_id, locale, previews, enabled, preview_synced, updated_at)"
+                " VALUES (?, ?, ?, ?, ?, 1, 1, ?)"
                 " ON CONFLICT(endpoint) DO UPDATE SET keys_json=excluded.keys_json,"
                 " device_id=excluded.device_id, locale=excluded.locale,"
-                " previews=excluded.previews, enabled=1, updated_at=excluded.updated_at",
+                " previews=excluded.previews, enabled=1, preview_synced=1, updated_at=excluded.updated_at",
                 (endpoint, json.dumps({name: keys[name] for name in ("p256dh", "auth")}),
                  device_id, locale[:16], int(previews), self._clock()),
             )
@@ -274,7 +299,7 @@ class WebPushService:
 
     def set_previews(self, endpoint: str, previews: bool) -> bool:
         with self._lock, self._connect() as conn:
-            cur = conn.execute("UPDATE subscriptions SET previews=?, updated_at=? WHERE endpoint=?",
+            cur = conn.execute("UPDATE subscriptions SET previews=?, preview_synced=1, updated_at=? WHERE endpoint=?",
                                (int(previews), self._clock(), endpoint))
             return cur.rowcount > 0
 
@@ -288,7 +313,7 @@ class WebPushService:
             Subscription(
                 endpoint=row["endpoint"], keys=json.loads(row["keys_json"]),
                 device_id=row["device_id"], locale=row["locale"],
-                previews=bool(row["previews"]), enabled=bool(row["enabled"]),
+                previews=bool(row["previews"]), enabled=bool(row["enabled"]), preview_synced=bool(row["preview_synced"]),
             )
             for row in rows
         ]
@@ -303,54 +328,108 @@ class WebPushService:
             "enabled": self._worker is not None,
             "public_key": self._public_key,
             "device_count": len(subs),
-            "device": {"previews": device.previews} if device is not None else None,
+            "device": ({"previews": device.previews, **({"preview_synced": False} if not device.preview_synced else {})}
+                       if device is not None else None),
         }
 
-    # -- watches ---------------------------------------------------------
-    def arm_watch(self, chat_id: str, *, turn_id: str | None = None,
-                  title: str | None = None, summary: str | None = None) -> bool:
-        """Arm (or upsert) the one-shot watch for this chat. False if no device can receive."""
-        if not self.has_enabled_subscriptions():
-            return False
-        with self._lock, self._connect() as conn:
-            conn.execute(
-                "INSERT INTO watches (chat_id, turn_id, title, summary, expires_at) VALUES (?, ?, ?, ?, ?)"
-                " ON CONFLICT(chat_id) DO UPDATE SET turn_id=excluded.turn_id,"
-                " title=excluded.title, summary=excluded.summary, expires_at=excluded.expires_at",
-                (chat_id, turn_id, preview_excerpt(title, max_chars=MAX_TITLE_CHARS, max_lines=1),
-                 preview_excerpt(summary), self._clock() + WATCH_TTL_SECONDS),
-            )
-        return True
+    # -- centralized notification policy ---------------------------------
+    @staticmethod
+    def _automatic(conn: sqlite3.Connection) -> bool | None:
+        row = conn.execute("SELECT automatic FROM notification_policy WHERE id=1").fetchone()
+        return None if row is None else bool(row["automatic"])
 
-    def cancel_watch(self, chat_id: str) -> bool:
+    def automatic_policy(self, automatic: bool | None = None) -> bool | None:
         with self._lock, self._connect() as conn:
-            return conn.execute("DELETE FROM watches WHERE chat_id=?", (chat_id,)).rowcount > 0
+            if automatic is not None:
+                conn.execute("INSERT OR REPLACE INTO notification_policy (id, automatic) VALUES (1, ?)", (int(automatic),))
+            return self._automatic(conn)
 
-    def has_watch(self, chat_id: str) -> bool:
+    def set_device_previews(self, device: str, previews: bool) -> None:
         with self._lock, self._connect() as conn:
-            row = conn.execute("SELECT 1 FROM watches WHERE chat_id=? AND expires_at>?", (chat_id, self._clock())).fetchone()
-            return row is not None
+            conn.execute("UPDATE subscriptions SET previews=?, preview_synced=1 WHERE device_id=?", (int(previews), device))
 
-    def _take_watch(self, chat_id: str, turn_id: str | None) -> Watch | None:
+    def arm_task(self, task: TaskIdentity, *, title: str | None, summary: str | None,
+                 conditional: bool, confirmed: bool) -> bool:
+        now = self._clock()
         with self._lock, self._connect() as conn:
-            row = conn.execute("SELECT * FROM watches WHERE chat_id=?", (chat_id,)).fetchone()
-            if row is None or row["expires_at"] <= self._clock():
-                if row is not None:
-                    conn.execute("DELETE FROM watches WHERE chat_id=?", (chat_id,))
+            self._prune_tasks(conn, now)
+            return conn.execute(
+                "INSERT INTO notification_tasks (chat_id, generation, turn_id, title, summary, requested, conditional, expires_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(chat_id, generation, turn_id) DO UPDATE SET"
+                " title=COALESCE(excluded.title, notification_tasks.title),"
+                " summary=COALESCE(excluded.summary, notification_tasks.summary), expires_at=excluded.expires_at,"
+                " requested=CASE WHEN notification_tasks.conditional AND NOT excluded.conditional"
+                " THEN notification_tasks.requested ELSE excluded.requested END,"
+                " conditional=MAX(notification_tasks.conditional, excluded.conditional) WHERE settled=0",
+                (task.chat_id, task.generation, task.turn_id, title, summary,
+                 int(not conditional or confirmed), int(conditional), now + WATCH_TTL_SECONDS),
+            ).rowcount > 0
+
+    def has_task_watch(self, task: TaskIdentity) -> bool:
+        with self._lock, self._connect() as conn:
+            return conn.execute(
+                "SELECT 1 FROM notification_tasks WHERE chat_id=? AND generation=? AND turn_id=?"
+                " AND requested=1 AND settled=0 AND expires_at>?",
+                (task.chat_id, task.generation, task.turn_id, self._clock()),
+            ).fetchone() is not None
+
+    def clear_chat_watches(self, chat_id: str) -> None:
+        with self._lock, self._connect() as conn:
+            conn.execute("DELETE FROM notification_tasks WHERE chat_id=?", (chat_id,))
+
+    @staticmethod
+    def _prune_tasks(conn: sqlite3.Connection, now: float) -> None:
+        conn.execute("DELETE FROM notification_tasks WHERE expires_at<=? AND (settled OR NOT conditional)", (now,))
+        # An expired request no longer opts in, but the explicit restriction still applies to its task.
+        conn.execute("UPDATE notification_tasks SET requested=0, title=NULL, summary=NULL"
+                     " WHERE expires_at<=? AND conditional AND NOT settled AND (requested OR title IS NOT NULL OR summary IS NOT NULL)",
+                     (now,))
+
+    def settle_task(self, task: TaskIdentity) -> TaskSettlement | None:
+        now = self._clock()
+        key = (task.chat_id, task.generation, task.turn_id)
+        with self._lock, self._connect() as conn:
+            self._prune_tasks(conn, now)
+            row = conn.execute(
+                "SELECT * FROM notification_tasks WHERE chat_id=? AND generation=? AND turn_id=?", key,
+            ).fetchone()
+            if row and row["settled"]:
                 return None
-            if row["turn_id"] and row["turn_id"] != turn_id:
-                return None  # watch belongs to a different (still running) task
-            conn.execute("DELETE FROM watches WHERE chat_id=?", (chat_id,))
-            return Watch(chat_id=row["chat_id"], turn_id=row["turn_id"], title=row["title"],
-                         summary=row["summary"], expires_at=row["expires_at"])
+            conn.execute(
+                "INSERT INTO notification_tasks (chat_id, generation, turn_id, requested, conditional, settled, expires_at)"
+                " VALUES (?, ?, ?, 0, 0, 1, ?) ON CONFLICT(chat_id, generation, turn_id) DO UPDATE SET"
+                " settled=1, title=NULL, summary=NULL, expires_at=excluded.expires_at", (*key, now + WATCH_TTL_SECONDS),
+            )
+            return TaskSettlement(self._automatic(conn), bool(row and row["requested"]),
+                                  bool(row and row["conditional"]), row["title"] if row else None,
+                                  row["summary"] if row else None)
+
+    def claim_milestone(self, notice_id: str) -> bool:
+        now = self._clock()
+        with self._lock, self._connect() as conn:
+            conn.execute("DELETE FROM notification_milestones WHERE expires_at<=?", (now,))
+            return conn.execute("INSERT OR IGNORE INTO notification_milestones VALUES (?, ?)",
+                                (notice_id, now + WATCH_TTL_SECONDS)).rowcount > 0
+
+    def subscriptions(self) -> list[Subscription]:
+        return self._subscriptions()
+
+    def enqueue_notice(self, subscription: Subscription, notice: Notice) -> None:
+        if self._queue is not None:
+            try:
+                self._queue.put_nowait(PendingPush(subscription, notice))
+            except asyncio.QueueFull:
+                logger.warning("Web Push queue full; dropping notice")
 
     # -- delivery --------------------------------------------------------
     def start(self) -> None:
         if self._worker is None:
             self._queue = asyncio.Queue(maxsize=64)
             self._worker = asyncio.create_task(self._drain())
+            self.notifications.running = True
 
     async def stop(self) -> None:
+        await self.notifications.close()
         if self._worker is not None:
             self._worker.cancel()
             try:
@@ -367,12 +446,8 @@ class WebPushService:
             job = await queue.get()
             try:
                 if job.result is None or not job.result.done():
-                    # Respect revocation even when the message was queued before it.
-                    if not self._subscriptions(job.subscription.endpoint):
-                        status = 410
-                    else:
-                        status = await self._send_one(job.subscription, job.payload,
-                                                      attempts=1 if job.result is not None else MAX_SEND_ATTEMPTS)
+                    status = await self._send_one(job.subscription, job.payload,
+                                                  attempts=1 if job.result is not None else MAX_SEND_ATTEMPTS)
                     if job.result is not None and not job.result.done():
                         job.result.set_result(status)
             except Exception:
@@ -382,19 +457,30 @@ class WebPushService:
             finally:
                 queue.task_done()
 
-    async def _send_one(self, sub: Subscription, payload: str, *, attempts: int) -> int:
-        info = {"endpoint": sub.endpoint, "keys": sub.keys}
+    async def _send_one(self, sub: Subscription, payload: str | Notice, *, attempts: int) -> int:
         claims: dict[str, str | int] = {"sub": self._contact, "exp": int(self._clock()) + 3600}
         status = 0
         for attempt in range(attempts):
+            # Recheck revocation and preview privacy at send time, including on retries.
+            current = await asyncio.to_thread(self._subscriptions, sub.endpoint)
+            if not current or current[0].device_id != sub.device_id or current[0].keys != sub.keys:
+                return 410
+            fresh = current[0]
+            info = {"endpoint": fresh.endpoint, "keys": fresh.keys}
+            if not isinstance(payload, str) and not await self.notifications.can_push(payload):
+                return 0
+            data = payload if isinstance(payload, str) else json.dumps(
+                payload.payload(previews=fresh.previews and sub.previews and fresh.preview_synced and sub.preview_synced,
+                                locale=fresh.locale), ensure_ascii=False,
+            )
             try:
-                status = await asyncio.to_thread(self._sender, info, payload, self._private_pem, claims)
+                status = await asyncio.to_thread(self._sender, info, data, self._private_pem, claims)
             except Exception:
                 # Transport exceptions can include the private subscription URL.
                 logger.warning("Web Push sender raised a transport or configuration error")
                 status = 0
             if status in (404, 410):
-                self.unsubscribe(sub.endpoint)
+                await asyncio.to_thread(self._forget_expired, fresh)
                 return status
             if 200 <= status < 300:
                 return status
@@ -403,71 +489,22 @@ class WebPushService:
         logger.warning("Web Push send failed (provider status {})", status)
         return status
 
-    def _enqueue(self, payload: dict[str, str]) -> bool:
-        if self._queue is None:
-            return False
-        queued = False
-        for sub in self._subscriptions():
-            item = {"title": payload["title"] if sub.previews else "nanobot",
-                    "body": payload["body"] if sub.previews else payload["generic_body"],
-                    "url": payload["url"], "key": payload["key"]}
-            try:
-                self._queue.put_nowait(PendingPush(sub, json.dumps(item, ensure_ascii=False)))
-                queued = True
-            except asyncio.QueueFull:
-                logger.warning("Web Push queue full; dropping notice")
-                break
-        return queued
-
-    # -- public entry points ---------------------------------------------
-    async def on_turn_end(self, chat_id: str, *, turn_id: str | None = None,
-                          outcome: str = "completed", answer_text: str | None = None,
-                          title: str | None = None, summary: str | None = None) -> bool:
-        """Consume a watch for this chat, if any. Returns True when a push was queued."""
-        watch = self._take_watch(chat_id, turn_id)
-        if watch is None:
-            return False
-        if outcome == "cancelled":
-            return False
-        failed = outcome != "completed"
-        body = preview_excerpt(summary or watch.summary or answer_text)
-        generic = "Task failed" if failed else "Task needs your input" if body and "?" in body else "Task completed"
-        return self._enqueue({
-            "title": preview_excerpt(title or watch.title, max_chars=MAX_TITLE_CHARS, max_lines=1) or "nanobot",
-            "body": body or generic,
-            "generic_body": generic,
-            "url": f"/#/chat/{quote(webui_session_key(chat_id), safe='')}",
-            "key": f"webpush:{chat_id}:{turn_id or 'watch'}",
-        })
-
-    async def notify_now(self, chat_id: str, *, title: str, body: str,
-                         milestone_id: str | None = None) -> bool:
-        """Immediate alert for a condition already reached. Deduped by milestone_id."""
-        if self._queue is None or self._queue.full() or not self.has_enabled_subscriptions():
-            return False
-        if milestone_id:
-            with self._lock, self._connect() as conn:
-                if not conn.execute("INSERT OR IGNORE INTO sent_milestones (chat_id, milestone_id) VALUES (?, ?)",
-                                    (chat_id, milestone_id)).rowcount:
-                    return False
-        return self._enqueue({
-            "title": preview_excerpt(title, max_chars=MAX_TITLE_CHARS, max_lines=1) or "nanobot",
-            "body": preview_excerpt(body) or "New task update",
-            "generic_body": "New task update",
-            "url": f"/#/chat/{quote(webui_session_key(chat_id), safe='')}",
-            "key": f"webpush:{chat_id}:{milestone_id or 'now'}",
-        })
+    def _forget_expired(self, sub: Subscription) -> None:
+        with self._lock, self._connect() as conn:
+            row = conn.execute("SELECT keys_json, device_id FROM subscriptions WHERE endpoint=?", (sub.endpoint,)).fetchone()
+            if row is not None and row["device_id"] == sub.device_id and json.loads(row["keys_json"]) == sub.keys:
+                conn.execute("DELETE FROM subscriptions WHERE endpoint=?", (sub.endpoint,))
 
     async def send_test(self, endpoint: str) -> int | None:
         """Return the provider status for this device only, or None if it cannot be queued."""
-        subs = self._subscriptions(endpoint)
+        subs = await asyncio.to_thread(self._subscriptions, endpoint)
         queue = self._queue
         if not subs:
             return 410
         if queue is None or queue.full():
             return None
         result: asyncio.Future[int] = asyncio.get_running_loop().create_future()
-        payload = json.dumps({"title": "nanobot", "body": "Test notification.",
-                              "url": "/#/settings?section=notifications", "key": "webpush:test"})
+        payload = json.dumps({"title": "nanobot", "body": notification_copy(subs[0].locale, "test"),
+                              "url": "/#/settings?section=notifications", "key": f"webpush:test:{uuid4()}"})
         queue.put_nowait(PendingPush(subs[0], payload, result))
         return await asyncio.wait_for(result, timeout=15)

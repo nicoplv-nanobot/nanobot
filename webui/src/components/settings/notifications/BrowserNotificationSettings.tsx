@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { m, useAnimationControls } from "motion/react";
 import { LoadingRing } from "@/components/ui/loading-ring";
 import { useTranslation } from "react-i18next";
@@ -8,6 +8,7 @@ import { ToggleButton } from "@/components/ui/toggle-button";
 import { Button } from "@/components/ui/button";
 import { AnimatedPresencePanel, BlurMorph, useMotionAllowed } from "@/components/ui/motion-primitives";
 import { HoverHint } from "@/components/ui/tooltip";
+import { useToastAttempt } from "@/hooks/useToastAttempt";
 import { enableBrowserNotifications, lastNotificationProblem, NOTIFICATION_STATUS_EVENT, notificationProblem, notificationWorkerProblem, showBrowserNotification, type NotificationResult } from "@/lib/browser-notifications";
 import type { LocalPreferences } from "@/lib/local-preferences";
 
@@ -18,7 +19,8 @@ export function BrowserNotificationSettings({ localPrefs, onChangeLocalPrefs }: 
   const { t } = useTranslation();
   const motionAllowed = useMotionAllowed();
   const bellControls = useAnimationControls();
-  const hintId = useId();
+  const beginStatus = useToastAttempt(null);
+  const beginAction = useToastAttempt(null);
   const [problem, setProblem] = useState(notificationProblem);
   const [workerProblem, setWorkerProblem] = useState<"workerUnavailable" | null>(null);
   const [feedback, setFeedback] = useState<NotificationResult | null>(lastNotificationProblem);
@@ -64,16 +66,23 @@ export function BrowserNotificationSettings({ localPrefs, onChangeLocalPrefs }: 
   const granted = typeof Notification !== "undefined" && Notification.permission === "granted";
   const enabled = localPrefs.browserNotifications && granted;
   const revoked = feedback === "revoked" && typeof Notification !== "undefined" && !granted;
-  const detail = revoked ? "revoked" : problem || (feedback === "revoked" ? null : feedback) || workerProblem;
-  const message = !busy && !checking && detail && detail !== "skipped"
-    ? t(`settings.notifications.${detail}`) : null;
-  const canRetry = !!(problem || workerProblem || revoked || feedback === "workerUnavailable");
+  const detail = revoked ? "revoked" : problem || workerProblem;
+  useEffect(() => {
+    if (busy || checking) return;
+    const attempt = beginStatus();
+    if (detail) attempt.show?.({
+      tone: "error",
+      message: t(`settings.notifications.${detail}`),
+      action: { label: t("settings.notifications.retry"), run: () => { setFeedback(null); refreshRef.current(); } },
+    });
+  }, [beginStatus, busy, checking, detail, t]);
 
   async function toggle(value: boolean) {
     const id = ++operation.current;
+    const attempt = beginAction();
     setFeedback(null);
     if (!value) {
-      onChangeLocalPrefs((previous) => ({ ...previous, browserNotifications: false }));
+      onChangeLocalPrefs((previous) => ({ ...previous, browserNotifications: false, notificationLegacyAutomatic: false }));
       return;
     }
     setBusy(true);
@@ -85,6 +94,8 @@ export function BrowserNotificationSettings({ localPrefs, onChangeLocalPrefs }: 
     setFeedback(result);
     if (!result) {
       onChangeLocalPrefs((previous) => ({ ...previous, browserNotifications: true }));
+    } else if (result !== "workerUnavailable" && !notificationProblem()) {
+      attempt.show?.({ tone: "error", message: t(`settings.notifications.${result}`) });
     }
   }
   useEffect(() => {
@@ -97,6 +108,7 @@ export function BrowserNotificationSettings({ localPrefs, onChangeLocalPrefs }: 
 
   async function test() {
     const id = ++operation.current;
+    const attempt = beginAction();
     setBusy(true);
     const result = await showBrowserNotification(t("settings.notifications.testBody"), {
       key: `test:${crypto.randomUUID()}`, url: `${window.location.origin}/#/settings?section=notifications`, test: true,
@@ -106,6 +118,10 @@ export function BrowserNotificationSettings({ localPrefs, onChangeLocalPrefs }: 
     setRingCount((count) => count + 1);
     setProblem(notificationProblem());
     setFeedback(lastNotificationProblem() ?? result);
+    attempt.show?.({
+      tone: result === "submitted" ? "success" : "error",
+      message: t(`settings.notifications.${result === "skipped" ? "displayFailed" : result}`),
+    });
   }
   return <div>
     <SettingsRow targetId="notifications:browser" title={t("settings.rows.browserNotifications")}
@@ -128,26 +144,9 @@ export function BrowserNotificationSettings({ localPrefs, onChangeLocalPrefs }: 
         </AnimatedPresencePanel>
         <ToggleButton checked={enabled} disabled={busy || (!!problem && !localPrefs.browserNotifications)}
           onChange={(value) => void toggle(value)}
-          ariaLabel={t("settings.rows.browserNotifications")} aria-describedby={message ? hintId : undefined}
+          ariaLabel={t("settings.rows.browserNotifications")}
           label={t(enabled ? "settings.values.on" : "settings.values.off")} />
       </>
     </SettingsRow>
-    <div className={message || canRetry ? "settings-list-inset pb-3 text-[12px] leading-5 text-muted-foreground" : undefined}>
-      <p id={hintId} role="status" aria-live="polite" aria-atomic="true">{message}</p>
-      {canRetry && <Button type="button" variant="ghost" size="sm" disabled={busy || checking}
-        className="-ms-3 mt-1 h-8 rounded-full px-3 text-[12px] text-muted-foreground"
-        onClick={() => { setFeedback(null); refreshRef.current(); }}>{t("settings.notifications.retry")}</Button>}
-    </div>
-    <AnimatedPresencePanel open={enabled}>
-      <div className="settings-list-inset" aria-hidden="true">
-        <div className="border-t border-border/40" />
-      </div>
-      <SettingsRow targetId="notifications:reply-preview" title={t("settings.rows.notificationReplyPreview")} description={t("settings.help.notificationReplyPreview")}>
-        <ToggleButton checked={localPrefs.notificationReplyPreview}
-          onChange={(notificationReplyPreview) => onChangeLocalPrefs((previous) => ({ ...previous, notificationReplyPreview }))}
-          ariaLabel={t("settings.rows.notificationReplyPreview")}
-          label={t(localPrefs.notificationReplyPreview ? "settings.values.on" : "settings.values.off")} />
-      </SettingsRow>
-    </AnimatedPresencePanel>
   </div>;
 }

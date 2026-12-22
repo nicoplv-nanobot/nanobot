@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any, Literal, Protocol, TypeAlias
 
 from loguru import logger
 
+from nanobot.bus.delivery import is_scheduled_result
 from nanobot.bus.events import (
     INBOUND_META_MODEL_CONTROL,
     INBOUND_META_TRIGGER_CONTROL,
@@ -32,6 +33,7 @@ from nanobot.bus.outbound_events import (
     StreamDeltaEvent,
     StreamedResponseEvent,
     StreamEndEvent,
+    TaskInputRequiredEvent,
     TurnEndEvent,
     TurnFailureNotice,
     TurnModelUpdatedEvent,
@@ -44,11 +46,13 @@ from nanobot.context_sources import PromptSourcesEvent
 from nanobot.events import ModelRequestEvent
 from nanobot.pairing.events import PairingChanged
 from nanobot.session.display_history import HISTORY_GENERATION_METADATA_KEY
+from nanobot.session.turn_continuation import internal_continuation_inbound
 from nanobot.session.webui_turns import (
     clear_websocket_turn_if_current,
     mark_websocket_turn_transcript_persistence_failed,
     websocket_turn_transcript_persistence_failed,
 )
+from nanobot.triggers.local_session_turns import LOCAL_TRIGGER_META
 from nanobot.webui.context_observer import ContextGraphObserver
 from nanobot.webui.media_gateway import WebUIMediaGateway
 from nanobot.webui.metadata import (
@@ -57,6 +61,7 @@ from nanobot.webui.metadata import (
     WEBUI_SYSTEM_COMMAND_TURN_PREFIX,
     WEBUI_TURN_METADATA_KEY,
 )
+from nanobot.webui.notifications import NotificationManager, Outcome, TaskIdentity, TaskOutcome
 from nanobot.webui.outbound_wire import (
     FileEditWirePayload,
     GoalStateWirePayload,
@@ -140,10 +145,12 @@ class WebUIOutboundDelivery:
         temporary_chats: WebUITemporaryChats,
         session_projection: WebUISessionProjection,
         dialogues: ActiveDialogueFeed | None = None,
-        webpush: Any = None,
+        notifications: NotificationManager | None = None,
     ) -> None:
-        self._webpush = webpush
-        self._last_answer_text: dict[str, str] = {}
+        self._notifications = notifications
+        if notifications is not None:
+            notifications.is_current = self._is_current_notice
+        self._notice_answers: dict[TaskIdentity, str] = {}
         self._dialogues = dialogues
         self._transport = transport
         self._history_locks: weakref.WeakValueDictionary[str, asyncio.Lock] = weakref.WeakValueDictionary()
@@ -207,6 +214,10 @@ class WebUIOutboundDelivery:
     def discard(self, chat_id: str, *, complete: bool = False) -> None:
         if not complete or self._persists_transcript(chat_id):
             self._context_graph.discard(chat_id)
+        if not complete:
+            for task in tuple(self._notice_answers):
+                if task.chat_id == chat_id:
+                    self._notice_answers.pop(task, None)
         for buffers in (self._stream_text_buffers, self._reasoning_text_buffers):
             for key in tuple(buffers):
                 if key[0] == chat_id:
@@ -341,6 +352,10 @@ class WebUIOutboundDelivery:
         identity = sessions.state.peek_identity(key) or await sessions.state.read_header(key)
         return identity is not None and identity.generation == generation
 
+    async def _is_current_notice(self, task: TaskIdentity) -> bool:
+        return (await self._is_current(webui_display_session_key(task.chat_id), task.generation)
+                and not await self._is_private_chat(task.chat_id))
+
     async def _current_delivery(self, msg: OutboundMessage) -> bool:
         delivery = msg.delivery
         key = webui_display_session_key(msg.chat_id)
@@ -351,8 +366,63 @@ class WebUIOutboundDelivery:
             return False
         return not isinstance(generation, str) or await self._is_current(key, generation)
 
+    @staticmethod
+    def _notice_task(msg: OutboundMessage) -> TaskIdentity | None:
+        turn_id = msg.metadata.get(WEBUI_TURN_METADATA_KEY)
+        generation = msg.metadata.get(HISTORY_GENERATION_METADATA_KEY)
+        if (isinstance(turn_id, str) and turn_id and not turn_id.startswith(WEBUI_SYSTEM_COMMAND_TURN_PREFIX)
+                and isinstance(generation, str) and generation):
+            return TaskIdentity(msg.chat_id, generation, turn_id)
+        return None
+
+    @staticmethod
+    def _notice_ordinary(msg: OutboundMessage) -> bool:
+        meta = msg.metadata
+        return not any((meta.get(LOCAL_TRIGGER_META), meta.get("injected_event"), is_scheduled_result(meta),
+                        internal_continuation_inbound(meta), meta.get(INBOUND_META_USER_SHELL),
+                        meta.get(INBOUND_META_TRIGGER_CONTROL), meta.get(INBOUND_META_MODEL_CONTROL),
+                        meta.get(WEBUI_RESTART_CONTROL_METADATA_KEY)))
+
+    def _remember_notice_answer(self, msg: OutboundMessage, text: str) -> None:
+        if self._notifications is None or not text or not self._notice_ordinary(msg):
+            return
+        if (task := self._notice_task(msg)) is not None:
+            if len(self._notice_answers) >= 128 and task not in self._notice_answers:
+                self._notice_answers.pop(next(iter(self._notice_answers)))
+            self._notice_answers[task] = text[:8192]
+
+    async def _notification_outcome(self, msg: OutboundMessage) -> TaskOutcome | None:
+        event = msg.event
+        if self._notifications is None or not isinstance(event, TurnEndEvent | TaskInputRequiredEvent):
+            return None
+        task = self._notice_task(msg)
+        if task is None:
+            return None
+        raw = event.outcome if isinstance(event, TurnEndEvent) else "input_required"
+        outcome: Outcome
+        if raw == "completed":
+            outcome = "completed"
+        elif raw == "failed":
+            outcome = "failed"
+        elif raw == "cancelled":
+            outcome = "cancelled"
+        elif isinstance(event, TaskInputRequiredEvent):
+            outcome = "input_required"
+        else:
+            self._notice_answers.pop(task, None)
+            return None
+        answer = self._notice_answers.pop(task, None)
+        if not self._notice_ordinary(msg):
+            return None  # automation and internal continuation may only request explicit milestones
+        temporary = not self._temporary_chats.should_persist_transcript(msg.chat_id)
+        local = temporary or channel_session_key(msg.chat_id) is not None or await self._is_private_chat(msg.chat_id)
+        audience = self._transport.webui_recipients(ChatAudience(msg.chat_id)) if local else None
+        return TaskOutcome(task, outcome, answer if outcome == "completed" and not local else None,
+                           local_audience=audience, temporary=temporary)
+
     async def deliver(self, messages: Sequence[OutboundMessage]) -> None:
         msg = messages[0]
+        notice = None
         async with self.history_lock(msg.chat_id):
             current = await self._current_delivery(msg)
             if isinstance(msg.event, GoalStatusEvent) and msg.event.status == "idle":
@@ -366,6 +436,12 @@ class WebUIOutboundDelivery:
                 if (delivery is not None and delivery.session_key == webui_display_session_key(msg.chat_id)
                         and delivery.session_generation and HISTORY_GENERATION_METADATA_KEY not in msg.metadata):
                     msg = replace(msg, metadata={**msg.metadata, HISTORY_GENERATION_METADATA_KEY: delivery.session_generation})
+                if isinstance(msg.event, TurnEndEvent | TaskInputRequiredEvent):
+                    # Snapshot task/audience with the history generation, but route only after releasing the lock.
+                    try:
+                        notice = await self._notification_outcome(msg)
+                    except Exception:
+                        logger.exception("Could not project task notification")
                 await self._send_event(msg)
                 if self._dialogues is not None and (msg.event is None or isinstance(
                     msg.event, (GoalStatusEvent, UserInputEvent, TurnEndEvent, SessionUpdatedEvent, SideChannelReplyEvent),
@@ -373,6 +449,8 @@ class WebUIOutboundDelivery:
                     await self._dialogues.changed([webui_display_session_key(msg.chat_id)])
             else:
                 await self._send_batch(messages)
+        if notice is not None and self._notifications is not None:
+            self._notifications.outcome(notice)
 
     async def reasoning(self, chat_id: str, text: str, metadata: dict[str, Any] | None, *,
                         stream_id: str | None, end: bool = False) -> None:
@@ -399,7 +477,7 @@ class WebUIOutboundDelivery:
         if isinstance(event, StreamDeltaEvent | StreamEndEvent):
             await self._send_delta(msg, event)
             return
-        if isinstance(event, StreamedResponseEvent):
+        if isinstance(event, StreamedResponseEvent | TaskInputRequiredEvent):
             return
         if isinstance(event, ProgressEvent) and (event.reasoning_delta or event.reasoning_end or event.reasoning):
             await self._send_reasoning(msg, event)
@@ -488,17 +566,6 @@ class WebUIOutboundDelivery:
                 persistence="turn_complete", metadata=msg.metadata,
                 turn_owner=turn_owner if isinstance(turn_owner, str) else None,
             )
-            if self._webpush is not None:
-                try:
-                    await self._webpush.on_turn_end(
-                        msg.chat_id,
-                        turn_id=turn_id if isinstance(turn_id, str) else None,
-                        outcome=event.outcome,
-                        answer_text=self._last_answer_text.get(msg.chat_id),
-                        title=None, summary=event.failure_message,
-                    )
-                except Exception:
-                    logger.exception("Web Push turn-end handling failed for {}", msg.chat_id)
             await self.session_updated(msg.chat_id, scope=scope)
             return
         if isinstance(event, SessionUpdatedEvent):
@@ -650,8 +717,8 @@ class WebUIOutboundDelivery:
             await self._fanout(recipients, body, label=" ", on_sent=msg.confirm_sent if msg.sent is not None else None)
             return
         guarded_receipt = notification_id is not None and bool(msg.metadata.get(HISTORY_GENERATION_METADATA_KEY))
-        if not progress and msg.content:
-            self._last_answer_text[msg.chat_id] = msg.content
+        if msg.event is None:
+            self._remember_notice_answer(msg, msg.content)
         persisted = await self._persist_turn_transcript_event(
             msg.chat_id, body, metadata=msg.metadata,
             phase="activity" if progress else "answer", include_source=True,
@@ -712,8 +779,8 @@ class WebUIOutboundDelivery:
             if delta:
                 buffered.chunks.append(delta)
             completed_text = "".join(buffered.chunks)
-            if completed_text:
-                self._last_answer_text[chat_id] = completed_text
+            if not merge_next and not event.resuming:
+                self._remember_notice_answer(msg, completed_text)
             rewritten = await self._rewrite_markdown_images(completed_text)
             if delta or rewritten != completed_text:
                 payload["text"] = rewritten

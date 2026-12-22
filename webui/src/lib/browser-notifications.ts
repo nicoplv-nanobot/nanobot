@@ -1,5 +1,5 @@
+import type { NotificationOffer } from "../../../packages/client-events/notifications";
 import { readLocalPreferences, writeLocalPreferences } from "./local-preferences";
-import type { TaskNotice } from "./nanobot-client";
 
 type NotificationProblem = "insecure" | "unsupported" | "denied" | "revoked" | "dismissed" | "permissionFailed" | "workerUnavailable" | "displayFailed";
 export type NotificationResult = "submitted" | "skipped" | NotificationProblem;
@@ -32,19 +32,19 @@ function bounded<T>(operation: Promise<T>, timeoutMs = TIMEOUT_MS): Promise<T> {
   });
 }
 
-async function activeWorker(): Promise<ServiceWorker | null> {
+async function activeWorker(timeoutMs = TIMEOUT_MS): Promise<ServiceWorker | null> {
   // navigator.serviceWorker.ready can stay pending forever when registration is blocked.
-  const registration = await bounded(navigator.serviceWorker.getRegistration());
+  const registration = await bounded(navigator.serviceWorker.getRegistration(), timeoutMs);
   return registration?.active ?? null;
 }
 
-async function workerRequest(worker: ServiceWorker, message: object): Promise<unknown> {
+async function workerRequest(worker: ServiceWorker, message: object, timeoutMs = TIMEOUT_MS): Promise<unknown> {
   const channel = new MessageChannel();
   try {
     return await bounded(new Promise<unknown>((resolve) => {
       channel.port1.onmessage = ({ data }: MessageEvent<unknown>) => resolve(data);
       worker.postMessage(message, [channel.port2]);
-    }));
+    }), timeoutMs);
   } finally { channel.port1.close(); }
 }
 
@@ -69,14 +69,47 @@ export async function enableBrowserNotifications(): Promise<NotificationProblem 
   return workerProblem;
 }
 
-export function taskNoticeKey(notice: TaskNotice): string | null {
-  const event = notice.event;
-  if (event.event === "turn_end") {
-    if (event.outcome === "cancelled") return null;
-    return event.turn_id ? JSON.stringify([event.chat_id, event.turn_id, "end"]) : null;
-  }
-  return ["awaiting_user", "failed"].includes(event.status)
-    ? JSON.stringify([event.chat_id, event.recovery_id, event.status]) : null;
+export function browserNotificationAvailable(): boolean {
+  return !notificationProblem() && Notification.permission === "granted";
+}
+
+export function notificationTarget(value: string, offer = false): URL | null {
+  if (offer && !value.startsWith("/#/")) return null;
+  try {
+    const url = new URL(value, window.location.origin);
+    if (url.origin !== window.location.origin || url.username || url.password || url.search || url.pathname !== "/") return null;
+    if (/^#\/(?:chat|temporary)\/[^?]+$/.test(url.hash)) return url;
+    return !offer && (url.hash === "#/settings?section=notifications" || url.hash === "#/settings?section=appearance")
+      ? url : null;
+  } catch { return null; }
+}
+
+export function openNotificationTarget(url: URL): void {
+  window.location.hash = url.hash;
+  window.dispatchEvent(new Event(NOTIFICATION_OPEN_EVENT));
+}
+
+export async function submitBrowserOffer(
+  offer: NotificationOffer,
+  deadline: number,
+  recheck: () => "failed" | "handled" | null,
+): Promise<"failed" | "handled" | "submitted"> {
+  const remaining = () => Math.min(TIMEOUT_MS, deadline - Date.now());
+  try {
+    const worker = await activeWorker(remaining());
+    const skip = recheck();
+    if (skip) return skip;
+    if (!worker || remaining() <= 0) return "failed";
+    const result = await workerRequest(worker, {
+      type: "nanobot:notification-offer",
+      key: offer.notice_id,
+      url: offer.url,
+      title: offer.title,
+      body: offer.body,
+      deadline,
+    }, remaining());
+    return result === "submitted" || result === "handled" ? result : "failed";
+  } catch { return "failed"; }
 }
 
 export function notificationChatUrl(chatId: string, temporary: boolean, sessionKey = `websocket:${chatId}`): string {

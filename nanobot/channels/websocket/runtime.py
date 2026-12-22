@@ -399,7 +399,7 @@ class WebSocketChannel(BaseChannel):
             temporary_chats=gateway.temporary_chats,
             session_projection=gateway.session_projection,
             dialogues=dialogues,
-            webpush=gateway.webpush,
+            notifications=gateway.webpush.notifications if gateway.webpush is not None else None,
         )
         self._commands = WebUICommandRouter(self, gateway, outbound=self._outbound, dialogues=dialogues)
 

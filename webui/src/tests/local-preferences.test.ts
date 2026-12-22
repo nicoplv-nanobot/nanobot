@@ -56,6 +56,7 @@ describe("local preferences", () => {
         brandLogos: false,
         notificationSound: true,
         fileEditDisplayMode: "diff",
+        notificationPreviewMigration: "push-only",
       });
     }
 
@@ -86,9 +87,13 @@ describe("local preferences", () => {
     expect(DEFAULT_LOCAL_PREFS.browserNotifications).toBe(false);
     expect(readLocalPreferences().browserNotifications).toBe(false);
     expect(readLocalPreferences().notificationReplyPreview).toBe(false);
+    expect(readLocalPreferences().notificationLegacyAutomatic).toBe(false);
 
     localStorage.setItem(LOCAL_PREFS_STORAGE_KEY, JSON.stringify({ schemaVersion: 1, browserNotifications: true }));
-    expect(readLocalPreferences()).toMatchObject({ browserNotifications: true, notificationReplyPreview: false });
+    expect(readLocalPreferences()).toMatchObject({
+      browserNotifications: true, notificationLegacyAutomatic: true, notificationReplyPreview: false,
+      notificationPreviewMigration: "off",
+    });
 
     localStorage.clear();
     localStorage.setItem(LOCAL_PREFS_STORAGE_KEY, JSON.stringify({ notificationReplyPreview: "true" }));
@@ -99,7 +104,34 @@ describe("local preferences", () => {
 
     localStorage.clear();
     writeLocalPreferences({ ...DEFAULT_LOCAL_PREFS, browserNotifications: true });
-    expect(readLocalPreferences().browserNotifications).toBe(true);
+    expect(readLocalPreferences()).toMatchObject({ browserNotifications: true, notificationLegacyAutomatic: false });
+  });
+
+  it("keeps old preview choices pending and never carries legacy automatic over a browser opt-out", () => {
+    localStorage.setItem(LOCAL_PREFS_STORAGE_KEY, JSON.stringify({
+      schemaVersion: 1, browserNotifications: true, notificationReplyPreview: true,
+    }));
+    const migrated = readLocalPreferences();
+    expect(migrated).toMatchObject({
+      browserNotifications: true, notificationLegacyAutomatic: true, notificationReplyPreview: false,
+      notificationPreviewMigration: "on",
+    });
+    writeLocalPreferences({ ...migrated, codeWrap: false });
+    expect(readLocalPreferences()).toMatchObject({ notificationLegacyAutomatic: true, notificationPreviewMigration: "on" });
+
+    writeLocalPreferences({ ...readLocalPreferences(), browserNotifications: false });
+    writeLocalPreferences({ ...readLocalPreferences(), browserNotifications: true });
+    expect(readLocalPreferences()).toMatchObject({
+      browserNotifications: true, notificationLegacyAutomatic: false, notificationReplyPreview: false,
+      notificationPreviewMigration: "on",
+    });
+
+    localStorage.setItem(LOCAL_PREFS_STORAGE_KEY, JSON.stringify({
+      schemaVersion: 1, browserNotifications: false, notificationReplyPreview: true,
+    }));
+    expect(readLocalPreferences()).toMatchObject({
+      notificationLegacyAutomatic: false, notificationReplyPreview: false, notificationPreviewMigration: "push-only",
+    });
   });
 
   it("validates streaming text modes and falls back to letter for unknown values", () => {

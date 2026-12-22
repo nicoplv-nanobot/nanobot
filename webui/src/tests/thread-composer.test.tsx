@@ -155,6 +155,7 @@ describe("ThreadComposer", () => {
     expect(onActiveSend).toHaveBeenCalledWith("!pwd", undefined, { sideChannel: true, userShell: true });
     expect(within(screen.getByRole("group", { name: "Waiting to send" })).getByText("waiting guidance")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Stop response" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Notify me when done" })).not.toBeInTheDocument();
     expect(onActiveStop).not.toHaveBeenCalled();
     activeView.rerender(<ThreadComposer onSend={onActiveSend} onStop={onActiveStop} isStreaming={false} />);
     await waitFor(() => expect(onActiveSend).toHaveBeenCalledTimes(2));

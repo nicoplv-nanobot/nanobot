@@ -141,6 +141,7 @@ include = [
     "nanobot/cli/assets/*.png",
     "nanobot/update_contract.json",
     "nanobot/webui/mcp_presets.json",
+    "nanobot/webui/notification_copy.json",
     "nanobot/templates/**/*.md",
     "nanobot/skills/**/*.md",
     "nanobot/skills/**/*.sh",

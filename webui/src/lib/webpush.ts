@@ -1,10 +1,11 @@
+import { currentLocale } from "@/i18n";
 import type { NanobotClient } from "./nanobot-client";
 
 export interface WebPushStatus {
   enabled: boolean;
   public_key: string;
   device_count: number;
-  device: { previews: boolean } | null;
+  device: { previews: boolean; preview_synced?: boolean } | null;
 }
 
 const DEVICE_ID_KEY = "nanobot.webpush.device_id";
@@ -68,7 +69,7 @@ export async function subscribeWebPush(client: NanobotClient, previews: boolean)
     endpoint: json.endpoint,
     keys: json.keys,
     device_id: webpushDeviceId(),
-    locale: navigator.language || "en",
+    locale: currentLocale(),
     previews,
   });
 }
@@ -83,9 +84,10 @@ export async function unsubscribeWebPush(client: NanobotClient): Promise<void> {
 }
 
 export async function setWebPushPreviews(client: NanobotClient, previews: boolean): Promise<void> {
-  const subscription = await (await pushRegistration()).pushManager.getSubscription();
-  if (!subscription) throw new Error("No push subscription on this device");
-  await client.requestMutation("webpush.set_previews", { endpoint: subscription.endpoint, previews });
+  const result = await client.requestMutation<{ ok: boolean }>("notifications.preferences", {
+    device_id: webpushDeviceId(), previews,
+  });
+  if (!result.ok) throw new Error("Notification preferences were not saved");
 }
 
 export async function sendWebPushTest(client: NanobotClient): Promise<void> {

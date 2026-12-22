@@ -81,6 +81,7 @@ from nanobot.webui.session_identity import (
     channel_session_key,
     is_channel_chat_reference,
     is_valid_webui_chat_id,
+    webui_chat_id,
     webui_session_key,
 )
 from nanobot.webui.temporary_chats import TemporaryChatError
@@ -249,8 +250,16 @@ class WebUICommandRouter:
         if connection in self._webui_connections:
             await self._dialogues.mark_viewed(fork_key)
 
+    async def _clear_notification_watches(self, chat_id: str) -> None:
+        if self.gateway.webpush is not None:
+            try:
+                await asyncio.to_thread(self.gateway.webpush.clear_chat_watches, chat_id)
+            except Exception:
+                logger.exception("Could not clear obsolete notification watches")
+
     async def invalidate_history(self, chat_id: str) -> None:
         self._outbound.discard(chat_id)
+        await self._clear_notification_watches(chat_id)
         for connection in self._transport.webui_subscribers(chat_id):
             await self._transport.webui_send_event(connection, "history_invalidated", chat_id=chat_id)
         await self._outbound.session_updated(chat_id, scope="thread")
@@ -267,6 +276,8 @@ class WebUICommandRouter:
         self._outbound.discard(chat_id)
 
     async def cleanup_connection(self, connection: ServerConnection) -> None:
+        if self.gateway.webpush is not None:
+            self.gateway.webpush.notifications.disconnect(connection)
         self._dialogues.discard(connection)
         chat_ids = self._transport.webui_connection_chats(connection)
         for chat_id in chat_ids:
@@ -392,6 +403,22 @@ class WebUICommandRouter:
         envelope: dict[str, Any],
     ) -> None:
         command_type = envelope.get("type")
+        if command_type in ("notification_presence", "notification_ack"):
+            service = self.gateway.webpush
+            if (service is None or connection not in self._webui_connections
+                    or not self._transport.is_allowed(client_id)):
+                return
+            if command_type == "notification_ack":
+                service.notifications.acknowledge(connection, envelope)
+            else:
+                async def offer(_: object, fields: dict[str, object]) -> None:
+                    await self._transport.webui_send_event(connection, "notification_offer", **fields)
+
+                try:
+                    service.notifications.update_client(connection, envelope, send=offer)
+                except ValueError:
+                    await self.send_webui_protocol_error(connection, "invalid notification presence")
+            return
         if command_type in ("get_active_dialogues", "update_active_dialogue"):
             await self._dialogues.command(connection, envelope)
             return
@@ -1133,13 +1160,26 @@ class WebUICommandRouter:
         if action.startswith("profile_import.") and not self._http_router.allow_profile_import(connection):
             await self.send_webui_response(connection, request_id, status=403, message="access_denied")
             return
-        if action.startswith("webpush."):
+        if action.startswith(("webpush.", "notifications.")):
             service = self.gateway.webpush
             if service is None:
                 await self.send_webui_response(connection, request_id, status=503, message="webpush unavailable")
                 return
             try:
-                if action == "webpush.status":
+                if action == "notifications.policy":
+                    automatic = payload.get("automatic")
+                    if "automatic" in payload and not isinstance(automatic, bool):
+                        raise ValueError("invalid automatic notification preference")
+                    value = await asyncio.to_thread(service.automatic_policy, automatic)
+                    await self.send_webui_response(connection, request_id, result={"automatic": value})
+                elif action == "notifications.preferences":
+                    device, previews = payload.get("device_id"), payload.get("previews")
+                    if (not isinstance(device, str) or re.fullmatch(r"[A-Za-z0-9_-]{1,128}", device) is None
+                            or not isinstance(previews, bool)):
+                        raise ValueError("invalid device notification preferences")
+                    await asyncio.to_thread(service.set_device_previews, device, previews)
+                    await self.send_webui_response(connection, request_id, result={"ok": True})
+                elif action == "webpush.status":
                     endpoint = payload.get("endpoint")
                     await self.send_webui_response(connection, request_id, result=service.status(
                         endpoint if isinstance(endpoint, str) else None,
@@ -1149,8 +1189,9 @@ class WebUICommandRouter:
                     if not isinstance(keys, dict) or not isinstance(payload.get("endpoint"), str) or not isinstance(payload.get("device_id"), str):
                         await self.send_webui_response(connection, request_id, status=400, message="invalid subscription")
                         return
-                    service.subscribe(endpoint=payload["endpoint"], keys=keys, device_id=payload["device_id"],
-                                      locale=str(payload.get("locale") or "en"), previews=payload.get("previews") is not False)
+                    await asyncio.to_thread(service.subscribe, endpoint=payload["endpoint"], keys=keys,
+                                            device_id=payload["device_id"], locale=str(payload.get("locale") or "en"),
+                                            previews=payload.get("previews") is True)
                     await self.send_webui_response(connection, request_id, result={"ok": True})
                 elif action == "webpush.unsubscribe":
                     if isinstance(payload.get("endpoint"), str):
@@ -1180,20 +1221,6 @@ class WebUICommandRouter:
                             await self.send_webui_response(connection, request_id, result={"accepted": True})
                         else:
                             await self.send_webui_response(connection, request_id, status=502, message="push service did not accept the test")
-                elif action == "webpush.watch":
-                    chat_id = payload.get("chat_id")
-                    if not isinstance(chat_id, str) or not chat_id:
-                        await self.send_webui_response(connection, request_id, status=400, message="invalid chat_id")
-                        return
-                    armed = service.arm_watch(chat_id, turn_id=payload.get("turn_id") if isinstance(payload.get("turn_id"), str) else None,
-                                              title=payload.get("title") if isinstance(payload.get("title"), str) else None,
-                                              summary=payload.get("summary") if isinstance(payload.get("summary"), str) else None)
-                    await self.send_webui_response(connection, request_id, result={"armed": armed, "has_watch": service.has_watch(chat_id)})
-                elif action == "webpush.unwatch":
-                    chat_id = payload.get("chat_id")
-                    if isinstance(chat_id, str):
-                        service.cancel_watch(chat_id)
-                    await self.send_webui_response(connection, request_id, result={"ok": True})
                 else:
                     await self.send_webui_response(connection, request_id, status=400, message="unknown webpush action")
             except ValueError as exc:
@@ -1504,7 +1531,11 @@ class WebUICommandRouter:
                               and response.result.get("status") == "succeeded")):
                         await self.broadcast_webui_event("sessions_changed")
                     elif action == "session.delete" and response.result and response.result.get("deleted"):
-                        await self._dialogues.changed([payload["key"]], confirmed_removal=True)
+                        key = payload["key"]
+                        chat_id = webui_chat_id(key) if isinstance(key, str) else None
+                        if chat_id:
+                            await self._clear_notification_watches(chat_id)
+                        await self._dialogues.changed([key], confirmed_removal=True)
                         await self.broadcast_webui_event("sessions_changed")
                     elif (
                         action == "subagent.promote"

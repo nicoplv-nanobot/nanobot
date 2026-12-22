@@ -332,6 +332,7 @@ vi.mock("@/lib/nanobot-client", async (importOriginal) => {
       this.sessionCatalog = createSessionCatalog(this, options.reloadCache);
     }
     onTaskNotice = () => () => {};
+    onNotificationOffer = () => () => {};
     onActiveDialogues = (handler: (rows: ActiveDialogueRow[]) => void) => {
       activeDialogueHandlers.add(handler);
       return () => activeDialogueHandlers.delete(handler);

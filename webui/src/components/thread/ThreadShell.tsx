@@ -292,14 +292,6 @@ function ThreadShellContent({
     messageCache, searchTarget, onTurnEnd, onForkChat, setSubmittedViewportTurn,
   });
   const { stream, turnActive, currentRunStartedAt, viewportTurnId, handleForkFromMessage } = thread;
-  const [webpushWatch, setWebpushWatch] = useState(false);
-  const toggleWebpushWatch = useCallback(() => {
-    if (!chatId) return;
-    const next = !webpushWatch;
-    setWebpushWatch(next);
-    void client.requestMutation(next ? "webpush.watch" : "webpush.unwatch", { chat_id: chatId }).catch(() => setWebpushWatch(!next));
-  }, [chatId, client, webpushWatch]);
-  useEffect(() => { if (!turnActive) setWebpushWatch(false); }, [turnActive]);
   const { displayMessages, initialHistoryLoading, promptNavigation, sessionCommands, loadTraceDetails } = thread.history;
   const {
     messages,
@@ -521,8 +513,6 @@ function ThreadShellContent({
         inputAriaLabel={composerInputAriaLabel}
         targetPaneControl={composerTargetControl}
         isStreaming={turnActive}
-        webpushWatch={webpushWatch}
-        onWebpushWatchToggle={chatId && !temporary ? toggleWebpushWatch : undefined}
         {...modelControls}
         renderContextUsage={renderContextUsage}
         variant={session || openingHistoryKey || firstPrompt ? composerVariant : "hero"}

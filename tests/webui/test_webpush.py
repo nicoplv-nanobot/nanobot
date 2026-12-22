@@ -3,11 +3,19 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
+import sqlite3
 from pathlib import Path
 
 import pytest
 
-from nanobot.webui.webpush import WebPushService, preview_excerpt
+from nanobot.webui import notifications
+from nanobot.webui.notifications import TaskIdentity, TaskOutcome
+from nanobot.webui.webpush import (
+    WATCH_TTL_SECONDS,
+    WebPushService,
+    notification_copy,
+    preview_excerpt,
+)
 
 ENDPOINT = "https://fcm.googleapis.com/fcm/send/1"
 OTHER_ENDPOINT = "https://fcm.googleapis.com/fcm/send/2"
@@ -21,6 +29,15 @@ def make_service(tmp_path: Path, sent: list) -> WebPushService:
         return 201
 
     return WebPushService(tmp_path / "webui", sender=sender)
+
+
+TASK = TaskIdentity("chat-1", "generation", "turn-1")
+
+
+async def drain(service: WebPushService) -> None:
+    await asyncio.gather(*tuple(service.notifications._pending))
+    assert service._queue is not None
+    await asyncio.wait_for(service._queue.join(), timeout=3)
 
 
 def test_keys_persist_and_public_key_exposed(tmp_path):
@@ -49,14 +66,15 @@ async def _run_watch_flow():
         sent: list = []
         svc = make_service(Path(tmp), sent)
         svc.start()
-        assert svc.arm_watch("chat-1") is False
-        svc.subscribe(endpoint=ENDPOINT, keys=KEYS, device_id="phone")
-        assert svc.arm_watch("chat-1", turn_id="turn-1") is True
-        assert svc.has_watch("chat-1")
-        assert await svc.on_turn_end("chat-1", turn_id="turn-1", outcome="completed", answer_text="All done.") is True
-        assert not svc.has_watch("chat-1")
-        assert await svc.on_turn_end("chat-1", turn_id="turn-2", outcome="completed", answer_text="Again.") is False
-        await asyncio.sleep(0.2)
+        manager = svc.notifications
+        assert await manager.arm(TASK) == "none"
+        svc.subscribe(endpoint=ENDPOINT, keys=KEYS, device_id="phone", previews=True)
+        assert await manager.arm(TASK) == "background"
+        assert svc.has_task_watch(TASK)
+        manager.outcome(TaskOutcome(TASK, "completed", "All done."))
+        manager.outcome(TaskOutcome(TaskIdentity("chat-1", "generation", "turn-2"), "completed", "Again."))
+        await drain(svc)
+        assert not svc.has_task_watch(TASK)
         assert len(sent) == 1
         assert sent[0][1]["body"] == "All done."
         assert sent[0][1]["url"] == "/#/chat/websocket%3Achat-1"
@@ -74,10 +92,13 @@ async def _run_other_turn_flow():
         sent: list = []
         svc = make_service(Path(tmp), sent)
         svc.subscribe(endpoint=ENDPOINT, keys=KEYS, device_id="phone")
-        svc.arm_watch("chat-1", turn_id="turn-1")
-        assert await svc.on_turn_end("chat-1", turn_id="turn-other", outcome="completed") is False
-        assert await svc.on_turn_end("chat-1", outcome="completed") is False
-        assert svc.has_watch("chat-1")
+        svc.start()
+        assert await svc.notifications.arm(TASK) == "background"
+        svc.notifications.outcome(TaskOutcome(TaskIdentity(TASK.chat_id, TASK.generation, "turn-other"), "completed"))
+        svc.notifications.outcome(TaskOutcome(TaskIdentity(TASK.chat_id, "old-generation", TASK.turn_id), "completed"))
+        await drain(svc)
+        assert svc.has_task_watch(TASK)
+        assert not sent
         await svc.stop()
 
 
@@ -93,10 +114,15 @@ async def _run_dedup_flow():
         svc = make_service(Path(tmp), sent)
         svc.subscribe(endpoint=ENDPOINT, keys=KEYS, device_id="phone")
         svc.start()
-        assert await svc.notify_now("chat-1", title="Build", body="Failed.", milestone_id="m1") is True
-        assert await svc.notify_now("chat-1", title="Build", body="Failed.", milestone_id="m1") is False
-        await asyncio.sleep(0.2)
-        assert len(sent) == 1
+        manager = svc.notifications
+        assert await manager.arm(TASK) == "background"
+        assert await manager.milestone(TASK, title="Build", summary="Failed.", milestone_id="m1")
+        assert not await manager.milestone(TASK, title="Build", summary="Failed.", milestone_id="m1")
+        assert await manager.milestone(TASK, title="Build", summary="Finished.", milestone_id="m2")
+        await drain(svc)
+        assert svc.has_task_watch(TASK)
+        assert len(sent) == 2
+        assert sent[0][1]["key"] != sent[1][1]["key"]
         await svc.stop()
 
 
@@ -117,8 +143,8 @@ async def _run_410_flow():
         svc = WebPushService(Path(tmp) / "webui", sender=sender)
         svc.subscribe(endpoint=ENDPOINT, keys=KEYS, device_id="phone")
         svc.start()
-        await svc.notify_now("chat-1", title="T", body="B")
-        await asyncio.sleep(0.2)
+        await svc.notifications.milestone(TASK, title="T", summary="B", milestone_id="m")
+        await drain(svc)
         await svc.stop()
         assert len(calls) == 1
         assert svc.status()["device_count"] == 0
@@ -126,6 +152,8 @@ async def _run_410_flow():
 
 def test_expired_subscription_removed_on_410():
     asyncio.run(_run_410_flow())
+
+
 def test_default_sender_loads_pem_key(tmp_path, monkeypatch):
     """Regression: _default_sender must accept the stored PEM key.
 
@@ -150,8 +178,8 @@ def test_default_sender_loads_pem_key(tmp_path, monkeypatch):
 
     async def _run():
         svc.start()
-        await svc.notify_now("chat-1", title="T", body="B")
-        await asyncio.sleep(0.2)
+        await svc.notifications.milestone(TASK, title="T", summary="B", milestone_id="m")
+        await drain(svc)
         await svc.stop()
 
     asyncio.run(_run())
@@ -210,10 +238,224 @@ async def test_previews_off_hides_both_title_and_body(tmp_path):
     service.subscribe(endpoint=ENDPOINT, keys=KEYS, device_id="phone", previews=False)
     service.start()
     try:
-        assert await service.notify_now("chat-1", title="Private title", body="Private body")
-        assert await service.send_test(ENDPOINT) == 201  # Drain the previous message.
+        assert await service.notifications.milestone(TASK, title="Private title", summary="Private body", milestone_id="m")
+        await drain(service)
         assert sent[0][1]["title"] == "nanobot"
-        assert sent[0][1]["body"] == "New task update"
+        assert sent[0][1]["body"] == notification_copy("en", "milestone")
     finally:
         await service.stop()
 
+
+
+@pytest.mark.asyncio
+async def test_notify_user_arms_for_a_live_browser_without_push(tmp_path, monkeypatch):
+    from nanobot.agent.tools.context import RequestContext, request_context
+    from nanobot.agent.tools.notify_user import NotifyUserTool
+    from nanobot.session.manager import SessionManager
+
+    sessions = SessionManager(tmp_path / "workspace")
+    header = await sessions.state.get_header("websocket:chat-1")
+    await sessions.state.update_metadata("websocket:chat-1", {"webui": True})
+    service = make_service(tmp_path, [])
+    monkeypatch.setattr(WebPushService, "instance", lambda: service)
+    manager = getattr(service, "notifications", None)
+    if manager is not None:
+        async def send(_connection, _offer):
+            pass
+        manager.update_client(object(), {
+            "device_id": "desktop", "browser": True, "visible": False, "focused": False,
+        }, send=send)
+    service.start()
+    try:
+        with request_context(RequestContext(
+            "websocket", "chat-1", session_key="websocket:chat-1", session_generation=header.generation, turn_id="turn",
+        )):
+            result = await NotifyUserTool(sessions).execute("on_stop")
+        assert "scheduled for task completion" in result
+        assert service.has_task_watch(TaskIdentity("chat-1", header.generation, "turn"))
+    finally:
+        await service.stop()
+
+
+@pytest.mark.parametrize("outcome", ["completed", "failed", "input_required", "cancelled"])
+async def test_matching_outcomes_requested_and_automatic_merge_and_settle_once(tmp_path, outcome):
+    sent: list = []
+    service = make_service(tmp_path, sent)
+    service.subscribe(endpoint=ENDPOINT, keys=KEYS, device_id="phone", previews=True)
+    manager = service.notifications
+    service.start()
+    try:
+        service.automatic_policy(False)
+        manager.outcome(TaskOutcome(TaskIdentity(TASK.chat_id, TASK.generation, "ordinary"), outcome))
+        await drain(service)
+        assert sent == []
+
+        service.automatic_policy(True)
+        assert await manager.arm(TASK, summary="Requested summary") == "background"
+        manager.outcome(TaskOutcome(TASK, outcome, "Different answer"))
+        manager.outcome(TaskOutcome(TASK, "completed", "Duplicate completion"))
+        await drain(service)
+        assert [payload["body"] for _, payload in sent] == ([] if outcome == "cancelled" else ["Requested summary"])
+        assert not service.has_task_watch(TASK)
+
+        sent.clear()
+        manager.outcome(TaskOutcome(TaskIdentity(TASK.chat_id, TASK.generation, "auto"), outcome))
+        await drain(service)
+        assert [payload["body"] for _, payload in sent] == (
+            [] if outcome == "cancelled" else [notification_copy("en", outcome)]
+        )
+    finally:
+        await service.stop()
+
+
+async def test_one_live_offer_per_installation_only_failed_device_falls_back(tmp_path, monkeypatch):
+    monkeypatch.setattr(notifications, "ACK_TIMEOUT", 0.04)
+    sent: list = []
+    service = make_service(tmp_path, sent)
+    service.subscribe(endpoint=ENDPOINT, keys=KEYS, device_id="desktop")
+    service.subscribe(endpoint=OTHER_ENDPOINT, keys=KEYS, device_id="phone")
+    manager = service.notifications
+    service.start()
+    other_tab, desktop, phone = object(), object(), object()
+    offers = []
+
+    async def send(connection, offer):
+        offers.append((connection, offer))
+        if connection is desktop:
+            ack = {"notice_id": offer["notice_id"], "device_id": "desktop", "status": "in_app"}
+            assert not manager.acknowledge(other_tab, ack)
+            assert not manager.acknowledge(connection, {**ack, "device_id": "phone"})
+            assert not manager.acknowledge(connection, {**ack, "status": "skipped"})
+            assert manager.acknowledge(connection, ack)
+            assert not manager.acknowledge(connection, ack)
+
+    try:
+        manager.update_client(other_tab, {"device_id": "desktop", "browser": True}, send=send)
+        manager.update_client(desktop, {"device_id": "desktop", "browser": True, "visible": True,
+                                        "focused": True, "chat_id": "another-chat"}, send=send)
+        manager.update_client(phone, {"device_id": "phone", "browser": True}, send=send)
+        assert await manager.arm(TASK) == "background"
+        manager.outcome(TaskOutcome(TASK, "completed"))
+        await drain(service)
+        assert {connection: offer["mode"] for connection, offer in offers} == {desktop: "in_app", phone: "browser"}
+        [fallback] = sent
+        assert fallback[0]["endpoint"] == OTHER_ENDPOINT
+        assert all(offer["notice_id"] == fallback[1]["key"] for _, offer in offers)
+        assert not manager.acknowledge(phone, {"notice_id": fallback[1]["key"], "device_id": "phone", "status": "submitted"})
+    finally:
+        await service.stop()
+
+
+@pytest.mark.parametrize("presence", ["fresh", "stale", "disconnected"])
+async def test_global_reader_does_not_need_browser_opt_in(tmp_path, presence):
+    now = [100.0]
+    sent: list = []
+    service = make_service(tmp_path, sent)
+    service.subscribe(endpoint=ENDPOINT, keys=KEYS, device_id="phone")
+    manager = service.notifications
+    manager._monotonic = lambda: now[0]
+    service.automatic_policy(True)
+    service.start()
+    reader = object()
+    offers = []
+
+    async def send(connection, offer):
+        offers.append(offer)
+        manager.acknowledge(connection, {**offer, "device_id": "desktop", "status": "submitted"})
+
+    try:
+        manager.update_client(reader, {"device_id": "reader", "browser": False, "visible": True,
+                                       "focused": True, "chat_id": TASK.chat_id}, send=send)
+        if presence == "stale":
+            now[0] += notifications.PRESENCE_TTL + 1
+        if presence == "disconnected":
+            manager.disconnect(reader)
+        manager.update_client(object(), {"device_id": "desktop", "browser": True}, send=send)
+        manager.outcome(TaskOutcome(TASK, "completed"))
+        await drain(service)
+        assert len(sent) == len(offers) == (0 if presence == "fresh" else 1)
+    finally:
+        await service.stop()
+
+
+async def test_legacy_is_live_only_and_local_notices_stay_in_audience(tmp_path):
+    sent: list = []
+    service = make_service(tmp_path, sent)
+    service.subscribe(endpoint=ENDPOINT, keys=KEYS, device_id="phone")
+    manager = service.notifications
+    service.start()
+    legacy, new = object(), object()
+    offers = []
+
+    async def send(connection, offer):
+        offers.append((connection, offer))
+        manager.acknowledge(connection, {**offer, "device_id": "legacy" if connection is legacy else "new",
+                                         "status": "submitted"})
+
+    try:
+        manager.update_client(legacy, {"device_id": "legacy", "browser": True, "legacy_automatic": True}, send=send)
+        manager.update_client(new, {"device_id": "new", "browser": True, "previews": True}, send=send)
+        manager.outcome(TaskOutcome(TASK, "completed"))
+        await drain(service)
+        assert [connection for connection, _ in offers] == [legacy]
+        assert not sent
+        offers.clear()
+        service.automatic_policy(True)
+        temp = TaskIdentity("temp-chat", "transient", "turn-a")
+        event = TaskOutcome(temp, "completed", local_audience={new}, temporary=True)
+        manager.outcome(event)
+        manager.outcome(event)
+        await drain(service)
+        [(connection, offer)] = offers
+        assert connection is new and offer["url"] == "/#/temporary/temp-chat" and offer["has_preview"] is False
+        assert not sent and service.settle_task(temp) is not None
+    finally:
+        await service.stop()
+
+
+async def test_watch_and_policy_persist_watch_expiry_keeps_explicit_restriction(tmp_path):
+    clock = [100.0]
+    path = tmp_path / "webui"
+    service = WebPushService(path, clock=lambda: clock[0])
+    service.automatic_policy(True)
+    assert service.arm_task(TASK, title=None, summary="Requested", conditional=False, confirmed=False)
+    conditional = TaskIdentity(TASK.chat_id, TASK.generation, "conditional")
+    expiring = TaskIdentity(TASK.chat_id, TASK.generation, "expiring")
+    assert service.arm_task(conditional, title=None, summary="Private", conditional=True, confirmed=True)
+    assert service.arm_task(expiring, title=None, summary=None, conditional=False, confirmed=False)
+
+    restarted = WebPushService(path, clock=lambda: clock[0])
+    assert restarted.automatic_policy() is True
+    assert restarted.has_task_watch(TASK)
+    settled = restarted.settle_task(TASK)
+    assert settled and settled.requested and settled.summary == "Requested"
+    assert restarted.settle_task(TASK) is None
+    clock[0] += WATCH_TTL_SECONDS + 1
+    assert not restarted.has_task_watch(expiring)
+    assert not restarted.has_task_watch(conditional)
+    settled = restarted.settle_task(conditional)
+    assert settled and settled.conditional and not settled.requested and settled.summary is None
+
+
+async def test_legacy_push_previews_stay_generic_until_device_reconciles(tmp_path):
+    state = tmp_path / "webui"
+    state.mkdir()
+    with sqlite3.connect(state / "webpush.db") as conn:
+        conn.execute("CREATE TABLE subscriptions (endpoint TEXT PRIMARY KEY, keys_json TEXT NOT NULL,"
+                     " device_id TEXT, locale TEXT, previews INTEGER, enabled INTEGER, updated_at REAL)")
+        conn.execute("INSERT INTO subscriptions VALUES (?, ?, 'phone', 'fr', 1, 1, 0)", (ENDPOINT, json.dumps(KEYS)))
+    sent: list = []
+    service = make_service(tmp_path, sent)
+    service.start()
+    try:
+        assert service.status(ENDPOINT)["device"] == {"previews": True, "preview_synced": False}
+        manager = service.notifications
+        assert await manager.milestone(TASK, title="Secret", summary="Secret", milestone_id="old")
+        await drain(service)
+        assert sent[0][1]["body"] == notification_copy("fr", "milestone") and sent[0][1]["title"] == "nanobot"
+        service.set_device_previews("phone", True)
+        assert await manager.milestone(TASK, title="Secret", summary="Safe <think>private", milestone_id="after")
+        await drain(service)
+        assert sent[1][1]["body"] == "Safe" and sent[1][1]["title"] == "Secret"
+    finally:
+        await service.stop()

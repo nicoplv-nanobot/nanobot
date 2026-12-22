@@ -4,7 +4,8 @@ import { SettingsGroup, SettingsRow, SettingsSectionTitle } from "@/components/s
 import { ToggleButton } from "@/components/ui/toggle-button";
 import type { LocalPreferences } from "@/lib/local-preferences";
 import { BrowserNotificationSettings } from "./BrowserNotificationSettings";
-import { WebPushSettings } from "./WebPushSettings";
+import { AutomaticNotificationSettings } from "./AutomaticNotificationSettings";
+import { useWebPushSettings, WebPushSettings } from "./WebPushSettings";
 import type { NanobotClient } from "@/lib/nanobot-client";
 
 export function NotificationSettings({ localPrefs, onChangeLocalPrefs, client }: {
@@ -13,15 +14,31 @@ export function NotificationSettings({ localPrefs, onChangeLocalPrefs, client }:
   client?: NanobotClient;
 }) {
   const { t } = useTranslation();
+  const push = useWebPushSettings(client, localPrefs, onChangeLocalPrefs);
   return (
     <div className="settings-stack">
       <section>
-        <SettingsSectionTitle>{t("settings.notifications.browser")}</SettingsSectionTitle>
+        <SettingsSectionTitle>{t("settings.notifications.when")}</SettingsSectionTitle>
+        <SettingsGroup>
+          <AutomaticNotificationSettings client={client} legacyAutomatic={localPrefs.notificationLegacyAutomatic} />
+        </SettingsGroup>
+      </section>
+      <section>
+        <SettingsSectionTitle>{t("settings.notifications.delivery")}</SettingsSectionTitle>
         <SettingsGroup>
           <BrowserNotificationSettings localPrefs={localPrefs} onChangeLocalPrefs={onChangeLocalPrefs} />
-          <div className="settings-list-inset" aria-hidden="true">
-            <div className="border-t border-border/40" />
-          </div>
+          <WebPushSettings push={push} available={!!client} />
+        </SettingsGroup>
+      </section>
+      <section>
+        <SettingsSectionTitle>{t("settings.notifications.preferences")}</SettingsSectionTitle>
+        <SettingsGroup>
+          <SettingsRow targetId="notifications:reply-preview" title={t("settings.rows.notificationReplyPreview")}
+            description={t("settings.help.notificationReplyPreview")}>
+            <ToggleButton checked={localPrefs.notificationReplyPreview} disabled={push.busy || push.isPending}
+              onChange={(value) => void push.togglePreviews(value)} ariaLabel={t("settings.rows.notificationReplyPreview")}
+              label={t(localPrefs.notificationReplyPreview ? "settings.values.on" : "settings.values.off")} />
+          </SettingsRow>
           <SettingsRow targetId="notifications:sound" title={t("settings.rows.notificationSound")} description={t("settings.help.notificationSound")}>
             <ToggleButton checked={localPrefs.notificationSound}
               onChange={(notificationSound) => onChangeLocalPrefs((previous) => ({ ...previous, notificationSound }))}
@@ -30,14 +47,6 @@ export function NotificationSettings({ localPrefs, onChangeLocalPrefs, client }:
           </SettingsRow>
         </SettingsGroup>
       </section>
-      {client ? (
-        <section>
-          <SettingsSectionTitle>{t("settings.notifications.webpush.section")}</SettingsSectionTitle>
-          <SettingsGroup>
-            <WebPushSettings client={client} />
-          </SettingsGroup>
-        </section>
-      ) : null}
     </div>
   );
 }

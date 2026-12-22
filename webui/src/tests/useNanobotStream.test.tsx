@@ -21,6 +21,9 @@ import { ClientProvider } from "@/providers/ClientProvider";
 import projectionFixture from "./fixtures/live-replay-event-projection.json";
 import { createStreamClient } from "./stream-client";
 
+const { playTurnCompleteSound } = vi.hoisted(() => ({ playTurnCompleteSound: vi.fn() }));
+vi.mock("@/lib/notification-sound", () => ({ playTurnCompleteSound }));
+
 const EMPTY_MESSAGES: UIMessage[] = [];
 
 interface ProjectionFixtureCase {
@@ -843,6 +846,14 @@ describe("useNanobotStream", () => {
         isStreaming: false,
       });
     });
+  });
+
+  it("does not play a chime for an ordinary turn without a gateway notification offer", () => {
+    playTurnCompleteSound.mockClear();
+    const fake = fakeClient();
+    renderHook(() => useNanobotStream("quiet", EMPTY_MESSAGES), { wrapper: wrap(fake.client) });
+    act(() => fake.emit("quiet", { event: "turn_end", chat_id: "quiet", outcome: "completed" }));
+    expect(playTurnCompleteSound).not.toHaveBeenCalled();
   });
 
   it("flushes pending delta text on turn_end and stamps usage, context window, completion time, and latency", () => {
