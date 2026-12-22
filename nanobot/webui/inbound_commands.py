@@ -85,6 +85,7 @@ from nanobot.webui.session_identity import (
 )
 from nanobot.webui.temporary_chats import TemporaryChatError
 from nanobot.webui.transcription_ws import webui_transcription_event
+from nanobot.webui.user_questions import WebUIAskUserDelivery
 
 if TYPE_CHECKING:
     from nanobot.webui.outbound_delivery import WebUIOutboundDelivery
@@ -177,6 +178,12 @@ class WebUICommandRouter:
             if gateway.session_manager is not None
             else None
         )
+        self._ask_user = WebUIAskUserDelivery(
+            self._transport,
+            self._http_router.bus,
+            gateway.session_manager,
+            is_authenticated_webui=lambda connection: connection in self._webui_connections,
+        )
         self.request_tasks: dict[
             tuple[ServerConnection, str],
             asyncio.Task[None],
@@ -231,12 +238,15 @@ class WebUICommandRouter:
     ) -> None:
         scope = await self._workspaces.async_scope_for_session_key(fork_key)
         self._transport.webui_attach(connection, fork_id)
+        attached_fields = await self._session_projection.attach_fields(fork_key)
+        if connection in self._webui_connections:
+            attached_fields.update(await self._ask_user.snapshot_fields(fork_id, fork_key))
         await self._transport.webui_send_event(
             connection,
             "attached",
             chat_id=fork_id,
             **({"request_id": request_id} if request_id is not None else {}),
-            **(await self._session_projection.attach_fields(fork_key)),
+            **attached_fields,
         )
         await self._transport.webui_send_event(
             connection,
@@ -266,7 +276,14 @@ class WebUICommandRouter:
         clear_websocket_turns(chat_id)
         self._outbound.discard(chat_id)
 
+    def start_ask_user(self) -> None:
+        self._ask_user.start()
+
+    def stop_ask_user(self) -> None:
+        self._ask_user.stop()
+
     async def cleanup_connection(self, connection: ServerConnection) -> None:
+        self._ask_user.drop_connection(connection)
         self._dialogues.discard(connection)
         chat_ids = self._transport.webui_connection_chats(connection)
         for chat_id in chat_ids:
@@ -426,12 +443,17 @@ class WebUICommandRouter:
                 return
             await self._workspaces.stage_scope(new_id, scope)
             self._transport.webui_attach(connection, new_id)
+            if connection in self._webui_connections and envelope.get("ask_user_v1") is True:
+                self._ask_user.note_opt_in(connection, new_id)
+            attached_fields = await self._session_projection.attach_fields(webui_session_key(new_id))
+            if connection in self._webui_connections:
+                attached_fields.update(await self._ask_user.snapshot_fields(new_id, webui_session_key(new_id)))
             await self._transport.webui_send_event(
                 connection,
                 "attached",
                 chat_id=new_id,
                 **request_fields,
-                **(await self._session_projection.attach_fields(webui_session_key(new_id))),
+                **attached_fields,
             )
             await self._transport.webui_send_event(
                 connection,
@@ -512,12 +534,15 @@ class WebUICommandRouter:
                     )
                     return
             self._transport.webui_attach(connection, chat_id)
+            if connection in self._webui_connections and envelope.get("ask_user_v1") is True and isinstance(chat_id, str):
+                self._ask_user.note_opt_in(connection, chat_id)
             if connection in self._webui_connections and envelope.get("include_streams") is True:
                 await self._outbound.resume_streams(connection, chat_id)
             fields = await self._session_projection.attach_fields(key)
             if channel_key is not None:
                 fields.pop("recovery_state", None)
             if connection in self._webui_connections:
+                fields.update(await self._ask_user.snapshot_fields(chat_id, key))
                 fields["live_turn_ids"] = [
                     turn_id for _, turn_id in live_websocket_turns(chat_id) if turn_id is not None
                 ]
@@ -869,6 +894,8 @@ class WebUICommandRouter:
                 metadata["locale"] = locale
             metadata.update(self._transcripts.client_turn_metadata(envelope.get("turn_id")))
         trusted_webui = metadata.get("webui") is True and connection in self._webui_connections
+        if trusted_webui and envelope.get("ask_user_v1") is True and isinstance(chat_id, str):
+            self._ask_user.note_opt_in(connection, chat_id)
         system_command = (
             trusted_webui and turn_id is not None
             and turn_id.startswith(WEBUI_SYSTEM_COMMAND_TURN_PREFIX) and not attachment_order
@@ -995,6 +1022,16 @@ class WebUICommandRouter:
                 if admission is None:
                     return
                 session_generation, session_created = admission
+                if (
+                    trusted_webui
+                    and channel_key is None
+                    and temporary_policy is None
+                    and not system_command
+                    and not is_user_shell
+                    and envelope.get("ask_user_v1") is True
+                    and session_generation is not None
+                ):
+                    metadata["ask_user_v1"] = True
             if session_generation is not None:
                 metadata[HISTORY_GENERATION_METADATA_KEY] = session_generation
             if show_user_message and temporary_policy is None and channel_key is None:
@@ -1085,6 +1122,81 @@ class WebUICommandRouter:
         if trusted_webui and show_user_message and not system_command and temporary_policy is None:
             await self._dialogues.mark_viewed(session_key)
 
+    async def _handle_ask_user_respond(
+        self,
+        connection: ServerConnection,
+        request_id: str,
+        payload: dict[str, Any],
+    ) -> None:
+        def reject(status: int, message: str) -> None:
+            return self.send_webui_response(connection, request_id, status=status, message=message)
+
+        chat_id = payload.get("chat_id")
+        turn_id = payload.get("turn_id")
+        prompt_id = payload.get("prompt_id")
+        respond_action = payload.get("action")
+        if (
+            not is_valid_webui_chat_id(chat_id)
+            or not isinstance(turn_id, str) or not turn_id
+            or not isinstance(prompt_id, str) or not prompt_id
+            or respond_action not in {"submit", "dismiss"}
+        ):
+            await reject(400, "invalid ask_user response")
+            return
+        if respond_action == "submit" and not isinstance(payload.get("answers"), list):
+            await reject(400, "answers must be an array")
+            return
+        if respond_action == "dismiss" and "answers" in payload:
+            await reject(400, "dismiss takes no answers")
+            return
+        if not self._ask_user.is_attached(connection, chat_id) or self._ask_user.broker is None:
+            await reject(404, "session_unavailable")
+            return
+        sessions = self.gateway.session_manager
+        if sessions is None:
+            await reject(404, "session_unavailable")
+            return
+        try:
+            header = await sessions.state.read_header(webui_session_key(chat_id))
+        except Exception:
+            logger.debug("ask_user respond: header lookup failed", exc_info=True)
+            await reject(404, "session_unavailable")
+            return
+        if header is None or not header.policy.persist:
+            await reject(404, "session_unavailable")
+            return
+        live = latest_live_websocket_turn(chat_id)
+        if live is None or live[1] != turn_id:
+            await reject(409, "ask_user prompt is no longer live")
+            return
+        result = await self._ask_user.broker.respond(
+            prompt_id,
+            action=respond_action,
+            answers=payload.get("answers"),
+            chat_id=chat_id,
+            turn_id=turn_id,
+            session_key=webui_session_key(chat_id),
+            generation=header.generation,
+        )
+        if result.kind == "accepted":
+            await self.send_webui_response(
+                connection,
+                request_id,
+                result={
+                    "accepted": True,
+                    "prompt_id": prompt_id,
+                    "outcome": result.outcome,
+                },
+            )
+        elif result.kind == "invalid":
+            await reject(400, result.field_error or "invalid ask_user response")
+        elif result.kind == "expired":
+            await reject(410, "ask_user prompt has expired")
+        elif result.kind == "conflict":
+            await reject(409, "ask_user prompt was already answered")
+        else:
+            await reject(404, "session_unavailable")
+
     async def start_webui_request(
         self,
         connection: ServerConnection,
@@ -1130,6 +1242,9 @@ class WebUICommandRouter:
             return
 
         payload = cast(dict[str, Any], payload)
+        if action == "ask_user.respond":
+            await self._handle_ask_user_respond(connection, request_id, payload)
+            return
         if action.startswith("profile_import.") and not self._http_router.allow_profile_import(connection):
             await self.send_webui_response(connection, request_id, status=403, message="access_denied")
             return
@@ -1478,6 +1593,7 @@ class WebUICommandRouter:
         )
 
     async def close(self) -> None:
+        self.stop_ask_user()
         delivery_tasks = tuple(self.request_tasks.values())
         operation_tasks = tuple(operation.task for operation in self.request_operations.values())
         for task in (*delivery_tasks, *operation_tasks):

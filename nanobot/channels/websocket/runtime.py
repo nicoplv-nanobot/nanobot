@@ -638,6 +638,7 @@ class WebSocketChannel(BaseChannel):
             )
 
     async def start(self) -> None:
+        self._commands.start_ask_user()
         self.gateway.http.remote_instances.resume()
         from nanobot.utils.logging_bridge import redirect_lib_logging
 

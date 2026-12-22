@@ -81,8 +81,37 @@ def output_events(
 
 
 def _tool_event_arguments(tool_call: Any) -> dict[str, Any]:
+    if getattr(tool_call, "name", None) == "ask_user":
+        # Questions may contain sensitive context; only the count is safe
+        # to project into progress events and persisted history.
+        arguments = getattr(tool_call, "arguments", {}) or {}
+        if isinstance(arguments, dict):
+            questions = arguments.get("questions")
+            if isinstance(questions, list):
+                return {"question_count": len(questions)}
+        return {}
     arguments = getattr(tool_call, "arguments", {}) or {}
     return cast(dict[str, Any], arguments) if isinstance(arguments, dict) else {}
+
+
+def _tool_event_result(tool_call: Any, result: Any) -> Any:
+    if getattr(tool_call, "name", None) != "ask_user":
+        return result
+    import json as _json
+
+    try:
+        payload = _json.loads(result) if isinstance(result, str) else result
+    except (TypeError, ValueError):
+        return {"status": "unknown"}
+    if not isinstance(payload, dict):
+        return {"status": "unknown"}
+    status = payload.get("status")
+    if status == "answered":
+        answers = payload.get("answers")
+        return {"status": "answered", "answer_count": len(answers) if isinstance(answers, list) else 0}
+    if isinstance(status, str):
+        return {"status": status}
+    return {"status": "unknown"}
 
 
 def build_tool_event_start_payload(
@@ -133,7 +162,7 @@ def build_tool_event_finish_payloads(context: AgentHookContext) -> list[dict[str
             "call_id": str(getattr(tool_call, "id", "") or ""),
             "name": getattr(tool_call, "name", ""),
             "arguments": _tool_event_arguments(tool_call),
-            "result": result if phase == "end" else None,
+            "result": _tool_event_result(tool_call, result) if phase == "end" else None,
             "error": None,
             "files": files,
             "embeds": embeds,
