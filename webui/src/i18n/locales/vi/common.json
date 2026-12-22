@@ -790,6 +790,7 @@
     },
     "notifications": {
       "scope": "Trình duyệt này",
+      "browser": "Trình duyệt",
       "revoked": "Quyền thông báo đã bị thu hồi. Thông báo hiện đã tắt. Hãy cho phép thông báo trong cài đặt trang web của trình duyệt này, rồi bật tại đây.",
       "retry": "Kiểm tra lại",
       "test": "Thử thông báo",
@@ -806,6 +807,7 @@
       "failed": "Tác vụ thất bại. Nhấp để xem chi tiết.",
       "interrupted": "Tác vụ cần chú ý. Nhấp để tiếp tục.",
       "webpush": {
+        "section": "Web Push",
         "testAccepted": "Dịch vụ push đã chấp nhận yêu cầu thử nghiệm. Điều này không xác nhận thông báo đã hiển thị trên thiết bị này.",
         "requestFailed": "Yêu cầu Web Push thất bại. Hãy kiểm tra đăng ký của thiết bị này và thử lại.",
         "title": "Web Push trên thiết bị này",

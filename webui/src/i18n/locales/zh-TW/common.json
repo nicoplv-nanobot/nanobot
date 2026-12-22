@@ -790,6 +790,7 @@
     },
     "notifications": {
       "scope": "此瀏覽器",
+      "browser": "瀏覽器",
       "revoked": "通知權限已撤銷，已關閉提醒。請先在瀏覽器的網站設定中允許通知，再於此處開啟。",
       "retry": "重新檢查",
       "test": "測試通知",
@@ -806,6 +807,7 @@
       "failed": "任務失敗，點選查看詳情。",
       "interrupted": "任務需要處理，點選繼續。",
       "webpush": {
+        "section": "網頁推送",
         "testAccepted": "推播服務已接受測試，但尚未確認此裝置是否顯示通知。",
         "requestFailed": "Web Push 請求失敗。請檢查此裝置的註冊狀態後再試。" ,
         "title": "此裝置的 Web 推送",

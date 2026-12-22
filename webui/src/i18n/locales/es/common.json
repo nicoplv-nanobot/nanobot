@@ -790,6 +790,7 @@
     },
     "notifications": {
       "scope": "Este navegador",
+      "browser": "Navegador",
       "revoked": "Se ha revocado el permiso de notificaciones y se han desactivado los avisos. Permite las notificaciones en los ajustes de este sitio en el navegador y luego actívalas aquí.",
       "retry": "Volver a comprobar",
       "test": "Probar notificaciones",
@@ -806,6 +807,7 @@
       "failed": "La tarea falló. Haz clic para ver los detalles.",
       "interrupted": "La tarea necesita atención. Haz clic para continuar.",
       "webpush": {
+        "section": "Web Push",
         "testAccepted": "El servicio push aceptó la prueba. Esto no confirma que se haya mostrado en este dispositivo.",
         "requestFailed": "La solicitud de Web Push falló. Comprueba el registro de este dispositivo e inténtalo de nuevo.",
         "title": "Web Push en este dispositivo",

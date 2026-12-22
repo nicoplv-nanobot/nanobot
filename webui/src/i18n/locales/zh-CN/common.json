@@ -859,6 +859,7 @@
     },
     "notifications": {
       "scope": "本浏览器",
+      "browser": "浏览器",
       "revoked": "通知权限已撤销，已关闭提醒。请先在浏览器站点设置中允许通知，再在此开启。",
       "retry": "重新检查",
       "test": "测试通知",
@@ -875,6 +876,7 @@
       "failed": "任务失败，点击查看详情。",
       "interrupted": "任务需要处理，点击继续。",
       "webpush": {
+        "section": "网页推送",
         "testAccepted": "推送服务已接受测试，但尚未确认此设备是否显示了通知。",
         "requestFailed": "Web Push 请求失败。请检查此设备的注册状态后重试。" ,
         "title": "此设备的 Web 推送",

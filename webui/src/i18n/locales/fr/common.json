@@ -790,6 +790,7 @@
     },
     "notifications": {
       "scope": "Ce navigateur",
+      "browser": "Navigateur",
       "revoked": "L’autorisation d’afficher des notifications a été révoquée. Les notifications sont désormais désactivées. Autorisez-les dans les paramètres du navigateur pour ce site, puis activez-les ici.",
       "retry": "Vérifier à nouveau",
       "test": "Tester les notifications",
@@ -806,6 +807,7 @@
       "failed": "La tâche a échoué. Cliquez pour les détails.",
       "interrupted": "La tâche demande votre attention. Cliquez pour continuer.",
       "webpush": {
+        "section": "Web Push",
         "testAccepted": "Le service push a accepté le test. Cela ne confirme pas son affichage sur cet appareil.",
         "requestFailed": "La requête Web Push a échoué. Vérifiez l’inscription de cet appareil, puis réessayez.",
         "title": "Notifications push sur cet appareil",

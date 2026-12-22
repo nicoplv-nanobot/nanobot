@@ -790,6 +790,7 @@
     },
     "notifications": {
       "scope": "Browser ini",
+      "browser": "Browser",
       "revoked": "Izin notifikasi telah dicabut. Notifikasi kini dinonaktifkan. Izinkan notifikasi di pengaturan situs pada browser ini, lalu aktifkan di sini.",
       "retry": "Periksa lagi",
       "test": "Uji notifikasi",
@@ -806,6 +807,7 @@
       "failed": "Tugas gagal. Klik untuk melihat detailnya.",
       "interrupted": "Tugas perlu perhatian. Klik untuk melanjutkan.",
       "webpush": {
+        "section": "Web Push",
         "testAccepted": "Layanan push menerima pengujian. Ini tidak memastikan notifikasi muncul di perangkat ini.",
         "requestFailed": "Permintaan Web Push gagal. Periksa pendaftaran perangkat ini dan coba lagi.",
         "title": "Web Push di perangkat ini",

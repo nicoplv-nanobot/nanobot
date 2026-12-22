@@ -859,6 +859,7 @@
     },
     "notifications": {
       "scope": "Den här webbläsaren",
+      "browser": "Webbläsare",
       "revoked": "Behörigheten för aviseringar har återkallats. Aviseringar är nu avstängda. Tillåt aviseringar i webbläsarens webbplatsinställningar och slå sedan på dem här.",
       "retry": "Kontrollera igen",
       "test": "Testavisering",
@@ -875,6 +876,7 @@
       "failed": "Uppgiften misslyckades. Klicka för detaljer.",
       "interrupted": "Uppgiften kräver din uppmärksamhet. Klicka för att fortsätta.",
       "webpush": {
+        "section": "Web Push",
         "testAccepted": "Pushtjänsten tog emot testet. Det bekräftar inte att notisen visades på den här enheten.",
         "requestFailed": "Web Push-begäran misslyckades. Kontrollera enhetens registrering och försök igen.",
         "title": "Web Push på den här enheten",

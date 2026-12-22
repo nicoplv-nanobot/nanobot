@@ -859,6 +859,7 @@
     },
     "notifications": {
       "scope": "Šī pārlūkprogramma",
+      "browser": "Pārlūkprogramma",
       "revoked": "Paziņojumu atļauja tika atsaukta. Paziņojumi tagad ir izslēgti. Atļaujiet paziņojumus šīs pārlūkprogrammas vietnes iestatījumos un pēc tam ieslēdziet tos šeit.",
       "retry": "Pārbaudīt vēlreiz",
       "test": "Pārbaudīt paziņojumu",
@@ -875,6 +876,7 @@
       "failed": "Uzdevums neizdevās. Noklikšķiniet, lai skatītu detaļas.",
       "interrupted": "Uzdevumam nepieciešama uzmanība. Noklikšķiniet, lai turpinātu.",
       "webpush": {
+        "section": "Web Push",
         "testAccepted": "Pašpiegādes pakalpojums pieņēma testu. Tas neapstiprina, ka paziņojums parādījās šajā ierīcē.",
         "requestFailed": "Web Push pieprasījums neizdevās. Pārbaudiet šīs ierīces reģistrāciju un mēģiniet vēlreiz.",
         "title": "Web Push šajā ierīcē",

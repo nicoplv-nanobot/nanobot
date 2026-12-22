@@ -16,13 +16,9 @@ export function NotificationSettings({ localPrefs, onChangeLocalPrefs, client }:
   return (
     <div className="settings-stack">
       <section>
-        <SettingsSectionTitle>{t("settings.notifications.scope")}</SettingsSectionTitle>
+        <SettingsSectionTitle>{t("settings.notifications.browser")}</SettingsSectionTitle>
         <SettingsGroup>
           <BrowserNotificationSettings localPrefs={localPrefs} onChangeLocalPrefs={onChangeLocalPrefs} />
-          <div className="settings-list-inset" aria-hidden="true">
-            <div className="border-t border-border/40" />
-          </div>
-          {client ? <WebPushSettings client={client} /> : null}
           <div className="settings-list-inset" aria-hidden="true">
             <div className="border-t border-border/40" />
           </div>
@@ -34,6 +30,14 @@ export function NotificationSettings({ localPrefs, onChangeLocalPrefs, client }:
           </SettingsRow>
         </SettingsGroup>
       </section>
+      {client ? (
+        <section>
+          <SettingsSectionTitle>{t("settings.notifications.webpush.section")}</SettingsSectionTitle>
+          <SettingsGroup>
+            <WebPushSettings client={client} />
+          </SettingsGroup>
+        </section>
+      ) : null}
     </div>
   );
 }

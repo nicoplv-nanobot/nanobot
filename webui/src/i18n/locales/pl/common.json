@@ -859,6 +859,7 @@
     },
     "notifications": {
       "scope": "Ta przeglądarka",
+      "browser": "Przeglądarka",
       "revoked": "Cofnięto zgodę na powiadomienia, więc zostały wyłączone. Zezwól na nie w ustawieniach witryny w tej przeglądarce, a następnie włącz je tutaj.",
       "retry": "Sprawdź ponownie",
       "test": "Powiadomienie testowe",
@@ -875,6 +876,7 @@
       "failed": "Zadanie nie powiodło się. Kliknij, aby poznać szczegóły.",
       "interrupted": "Zadanie wymaga uwagi. Kliknij, aby kontynuować.",
       "webpush": {
+        "section": "Web Push",
         "testAccepted": "Usługa push przyjęła test. Nie potwierdza to wyświetlenia powiadomienia na tym urządzeniu.",
         "requestFailed": "Żądanie Web Push nie powiodło się. Sprawdź rejestrację tego urządzenia i spróbuj ponownie.",
         "title": "Web Push na tym urządzeniu",

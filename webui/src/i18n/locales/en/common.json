@@ -859,6 +859,7 @@
     },
     "notifications": {
       "scope": "This browser",
+      "browser": "Browser",
       "revoked": "Notification permission was revoked. Notifications are now off. Allow notifications in this browser’s site settings, then turn them on here.",
       "retry": "Check again",
       "test": "Test notification",
@@ -875,6 +876,7 @@
       "failed": "Task failed. Click for details.",
       "interrupted": "Task needs attention. Click to continue.",
       "webpush": {
+        "section": "Web Push",
         "testAccepted": "The push service accepted the test. This does not confirm it appeared on this device.",
         "requestFailed": "The Web Push request failed. Check this device’s enrollment and try again.",
         "title": "Web Push on this device",
