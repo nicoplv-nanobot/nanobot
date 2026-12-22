@@ -806,6 +806,8 @@
       "failed": "La tâche a échoué. Cliquez pour les détails.",
       "interrupted": "La tâche demande votre attention. Cliquez pour continuer.",
       "webpush": {
+        "testAccepted": "Le service push a accepté le test. Cela ne confirme pas son affichage sur cet appareil.",
+        "requestFailed": "La requête Web Push a échoué. Vérifiez l’inscription de cet appareil, puis réessayez.",
         "title": "Notifications push sur cet appareil",
         "help": "Recevez une notification meme avec l'onglet ferme. Chaque appareil s'enregistre separement.",
         "enable": "Activer les notifications push",

@@ -875,6 +875,8 @@
       "failed": "Uzdevums neizdevās. Noklikšķiniet, lai skatītu detaļas.",
       "interrupted": "Uzdevumam nepieciešama uzmanība. Noklikšķiniet, lai turpinātu.",
       "webpush": {
+        "testAccepted": "Pašpiegādes pakalpojums pieņēma testu. Tas neapstiprina, ka paziņojums parādījās šajā ierīcē.",
+        "requestFailed": "Web Push pieprasījums neizdevās. Pārbaudiet šīs ierīces reģistrāciju un mēģiniet vēlreiz.",
         "title": "Web Push šajā ierīcē",
         "help": "Saņemiet paziņojumus pat ar aizvērtu cilni. Katra ierīce reģistrējas atsevišķi.",
         "enable": "Ieslēgt Web Push",

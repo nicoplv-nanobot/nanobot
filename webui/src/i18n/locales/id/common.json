@@ -806,6 +806,8 @@
       "failed": "Tugas gagal. Klik untuk melihat detailnya.",
       "interrupted": "Tugas perlu perhatian. Klik untuk melanjutkan.",
       "webpush": {
+        "testAccepted": "Layanan push menerima pengujian. Ini tidak memastikan notifikasi muncul di perangkat ini.",
+        "requestFailed": "Permintaan Web Push gagal. Periksa pendaftaran perangkat ini dan coba lagi.",
         "title": "Web Push di perangkat ini",
         "help": "Dapatkan push bahkan saat tab ditutup. Setiap perangkat mendaftar terpisah.",
         "enable": "Aktifkan Web Push",

@@ -875,6 +875,8 @@
       "failed": "Zadanie nie powiodło się. Kliknij, aby poznać szczegóły.",
       "interrupted": "Zadanie wymaga uwagi. Kliknij, aby kontynuować.",
       "webpush": {
+        "testAccepted": "Usługa push przyjęła test. Nie potwierdza to wyświetlenia powiadomienia na tym urządzeniu.",
+        "requestFailed": "Żądanie Web Push nie powiodło się. Sprawdź rejestrację tego urządzenia i spróbuj ponownie.",
         "title": "Web Push na tym urządzeniu",
         "help": "Otrzymuj powiadomienia nawet przy zamkniętej karcie. Każde urządzenie rejestruje się osobno.",
         "enable": "Włącz Web Push",

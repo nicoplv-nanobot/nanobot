@@ -3,9 +3,11 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { SettingsRow } from "@/components/settings/shared/SettingsControls";
 import { ToggleButton } from "@/components/ui/toggle-button";
+import { useToastAttempt } from "@/hooks/useToastAttempt";
+import { enableBrowserNotifications } from "@/lib/browser-notifications";
 import type { NanobotClient } from "@/lib/nanobot-client";
 import {
-  fetchWebPushStatus, sendWebPushTest, setWebPushPreviews, subscribeWebPush, unsubscribeWebPush,
+  getWebPushDevice, sendWebPushTest, setWebPushPreviews, subscribeWebPush, unsubscribeWebPush,
 } from "@/lib/webpush";
 
 export function WebPushSettings({ client }: { client: NanobotClient }) {
@@ -13,53 +15,72 @@ export function WebPushSettings({ client }: { client: NanobotClient }) {
   const [enrolled, setEnrolled] = useState(false);
   const [previews, setPreviewsState] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [unsupported, setUnsupported] = useState(false);
+  const beginAttempt = useToastAttempt(client);
+  const unsupported = !("PushManager" in window) || !("serviceWorker" in navigator);
 
   useEffect(() => {
+    if (unsupported) return;
     let cancelled = false;
-    void (async () => {
-      if (!("PushManager" in window) || !("serviceWorker" in navigator)) {
-        if (!cancelled) setUnsupported(true);
-        return;
-      }
-      const status = await fetchWebPushStatus(client);
-      if (cancelled || !status) return;
-      const registration = await navigator.serviceWorker.ready;
-      const subscription = await registration.pushManager.getSubscription();
-      if (!cancelled) setEnrolled(Boolean(subscription));
-    })();
+    void getWebPushDevice(client).then((device) => {
+      if (cancelled) return;
+      setEnrolled(Boolean(device));
+      setPreviewsState(device?.previews ?? true);
+    }).catch(() => undefined);
     return () => { cancelled = true; };
-  }, [client]);
+  }, [client, unsupported]);
 
-  const enable = async () => {
+  const updateEnrollment = async () => {
+    const attempt = beginAttempt();
     setBusy(true);
     try {
-      if (typeof Notification !== "undefined" && Notification.permission !== "granted") {
-        if (await Notification.requestPermission() !== "granted") return;
+      if (enrolled) {
+        await unsubscribeWebPush(client);
+        setEnrolled(false);
+      } else {
+        const problem = await enableBrowserNotifications();
+        if (problem) {
+          attempt.show?.({ tone: "error", message: t(`settings.notifications.${problem}`) });
+          return;
+        }
+        await subscribeWebPush(client, previews);
+        setEnrolled(true);
       }
-      const subscription = await subscribeWebPush(client, previews);
-      setEnrolled(Boolean(subscription));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const disable = async () => {
-    setBusy(true);
-    try {
-      await unsubscribeWebPush(client);
-      setEnrolled(false);
+    } catch {
+      attempt.show?.({ tone: "error", message: t("settings.notifications.webpush.requestFailed") });
     } finally {
       setBusy(false);
     }
   };
 
   const togglePreviews = async (value: boolean) => {
-    setPreviewsState(value);
+    const attempt = beginAttempt();
+    setBusy(true);
     try {
       await setWebPushPreviews(client, value);
+      setPreviewsState(value);
     } catch {
-      setPreviewsState(!value);
+      attempt.show?.({ tone: "error", message: t("settings.notifications.webpush.requestFailed") });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const sendTest = async () => {
+    const attempt = beginAttempt();
+    setBusy(true);
+    try {
+      if (Notification.permission !== "granted") {
+        attempt.show?.({ tone: "error", message: t("settings.notifications.denied") });
+        return;
+      }
+      await sendWebPushTest(client);
+      attempt.show?.({ tone: "success", message: t("settings.notifications.webpush.testAccepted") });
+    } catch {
+      attempt.show?.({ tone: "error", message: t("settings.notifications.webpush.requestFailed") });
+      const device = await getWebPushDevice(client).catch(() => undefined);
+      if (attempt.current() && device === null) setEnrolled(false);
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -73,7 +94,7 @@ export function WebPushSettings({ client }: { client: NanobotClient }) {
         {unsupported ? (
           <span className="text-sm text-muted-foreground">{t("settings.notifications.webpush.unsupported")}</span>
         ) : (
-          <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={() => void (enrolled ? disable() : enable())}>
+          <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={() => void updateEnrollment()}>
             {t(enrolled ? "settings.notifications.webpush.disable" : "settings.notifications.webpush.enable")}
           </Button>
         )}
@@ -87,6 +108,7 @@ export function WebPushSettings({ client }: { client: NanobotClient }) {
           >
             <ToggleButton
               checked={previews}
+              disabled={busy}
               onChange={(value) => void togglePreviews(value)}
               ariaLabel={t("settings.notifications.webpush.previews")}
               label={t(previews ? "settings.values.on" : "settings.values.off")}
@@ -98,7 +120,7 @@ export function WebPushSettings({ client }: { client: NanobotClient }) {
             description={t("settings.notifications.webpush.enrolled")}
           >
             <Button type="button" variant="secondary" size="sm" disabled={busy}
-              onClick={() => void sendWebPushTest(client)}>
+              onClick={() => void sendTest()}>
               {t("settings.notifications.webpush.test")}
             </Button>
           </SettingsRow>

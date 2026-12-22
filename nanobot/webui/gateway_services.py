@@ -192,7 +192,7 @@ def build_gateway_services(
     )
     endpoint = WebUIGatewayEndpoint(config=config, http=http, tokens=tokens)
     try:
-        webpush = WebPushService((config_path or get_config_path()).parent / "webui")
+        webpush = WebPushService.instance((config_path or get_config_path()).parent / "webui")
     except Exception:
         logger.warning("Web Push unavailable; continuing without it", exc_info=True)
         webpush = None

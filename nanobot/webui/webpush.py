@@ -12,23 +12,39 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote, urlsplit
 
 from loguru import logger
+
+from nanobot.webui.session_identity import webui_session_key
 
 MAX_TITLE_CHARS = 60
 MAX_BODY_CHARS = 120
 MAX_BODY_LINES = 2
 WATCH_TTL_SECONDS = 6 * 60 * 60
 MAX_SEND_ATTEMPTS = 2
+# This rollout supports Chrome on Android and desktop (Firebase Cloud Messaging).
+FCM_HOST = "fcm.googleapis.com"
 
 # VAPID contact URI: override with NANOBOT_WEBPUSH_CONTACT before enabling.
 DEFAULT_VAPID_CONTACT = "mailto:nanobot@localhost"
 
-Sender = Callable[[dict[str, Any], str, str, dict[str, str]], int]
+Sender = Callable[[dict[str, Any], str, str, dict[str, str | int]], int]
 
 
 def _b64url(data: bytes) -> str:
     return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+
+def _valid_endpoint(endpoint: str) -> bool:
+    if len(endpoint) > 2048 or any(ord(char) <= 32 or ord(char) >= 127 for char in endpoint):
+        return False
+    try:
+        url = urlsplit(endpoint)
+        return (url.scheme == "https" and url.netloc == FCM_HOST and not url.query and not url.fragment
+                and re.fullmatch(r"/fcm/send/[A-Za-z0-9_:.-]+", url.path) is not None)
+    except ValueError:
+        return False
 
 
 def preview_excerpt(raw: str | None, *, max_chars: int = MAX_BODY_CHARS, max_lines: int = MAX_BODY_LINES) -> str | None:
@@ -72,21 +88,35 @@ class Watch:
     expires_at: float
 
 
-def _default_sender(subscription_info: dict[str, Any], payload: str, private_key_pem: str, claims: dict[str, str]) -> int:
+@dataclass(frozen=True)
+class PendingPush:
+    subscription: Subscription
+    payload: str
+    result: asyncio.Future[int] | None = None
+
+
+def _default_sender(subscription_info: dict[str, Any], payload: str, private_key_pem: str,
+                    claims: dict[str, str | int]) -> int:
+    import requests
     from pywebpush import Vapid01, WebPushException, webpush  # type: ignore[import-not-found]
 
+    if not _valid_endpoint(subscription_info["endpoint"]):
+        return 400  # Also enforce for registrations saved by older builds.
     vapid = Vapid01.from_pem(private_key_pem.encode())
-    vapid.subject = claims["sub"]
+    vapid.subject = str(claims["sub"])
     try:
-        response = webpush(
-            subscription_info=subscription_info,
-            data=payload,
-            vapid_private_key=vapid,
-            vapid_claims=claims,
-            ttl=60,
-            timeout=10,
-            headers={"Urgency": "high"},
-        )
+        with requests.Session() as session:
+            session.max_redirects = 0
+            response = webpush(
+                subscription_info=subscription_info,
+                data=payload,
+                vapid_private_key=vapid,
+                vapid_claims=claims,
+                ttl=60,
+                timeout=10,
+                headers={"Urgency": "high"},
+                requests_session=session,
+            )
     except WebPushException as exc:
         status = getattr(exc, "response", None)
         return int(getattr(status, "status_code", 0) or 0)
@@ -131,7 +161,7 @@ class WebPushService:
         self._contact = vapid_contact or os.environ.get("NANOBOT_WEBPUSH_CONTACT") or DEFAULT_VAPID_CONTACT
         self._clock = clock
         self._lock = threading.Lock()
-        self._queue: asyncio.Queue[tuple[Subscription, str]] | None = None
+        self._queue: asyncio.Queue[PendingPush] | None = None
         self._worker: asyncio.Task[None] | None = None
         self._private_pem, self._public_key = self._load_or_create_keys()
         self._state_dir.mkdir(parents=True, exist_ok=True)
@@ -211,16 +241,25 @@ class WebPushService:
     # -- subscriptions ---------------------------------------------------
     def subscribe(self, *, endpoint: str, keys: Mapping[str, str], device_id: str,
                   locale: str = "en", previews: bool = True) -> None:
-        if not endpoint.startswith("https://") or "p256dh" not in keys or "auth" not in keys:
-            raise ValueError("invalid push subscription")
+        if not _valid_endpoint(endpoint) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", device_id):
+            raise ValueError("invalid or unsupported push subscription")
+        for name, length in (("p256dh", 65), ("auth", 16)):
+            value = keys.get(name)
+            if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_-]{%d}={0,2}" % ((length * 8 + 5) // 6), value):
+                raise ValueError("invalid push subscription keys")
+            decoded = base64.urlsafe_b64decode(value.rstrip("=") + "==")
+            if name == "p256dh" and not decoded.startswith(b"\x04"):
+                raise ValueError("invalid push subscription key format")
         with self._lock, self._connect() as conn:
+            conn.execute("DELETE FROM subscriptions WHERE device_id=? AND endpoint<>?", (device_id, endpoint))
             conn.execute(
                 "INSERT INTO subscriptions (endpoint, keys_json, device_id, locale, previews, enabled, updated_at)"
                 " VALUES (?, ?, ?, ?, ?, 1, ?)"
                 " ON CONFLICT(endpoint) DO UPDATE SET keys_json=excluded.keys_json,"
                 " device_id=excluded.device_id, locale=excluded.locale,"
                 " previews=excluded.previews, enabled=1, updated_at=excluded.updated_at",
-                (endpoint, json.dumps(dict(keys)), device_id[:128], locale[:16], int(previews), self._clock()),
+                (endpoint, json.dumps({name: keys[name] for name in ("p256dh", "auth")}),
+                 device_id, locale[:16], int(previews), self._clock()),
             )
 
     def unsubscribe(self, endpoint: str) -> None:
@@ -239,9 +278,12 @@ class WebPushService:
                                (int(previews), self._clock(), endpoint))
             return cur.rowcount > 0
 
-    def _subscriptions(self) -> list[Subscription]:
+    def _subscriptions(self, endpoint: str | None = None) -> list[Subscription]:
         with self._lock, self._connect() as conn:
-            rows = conn.execute("SELECT * FROM subscriptions WHERE enabled=1").fetchall()
+            if endpoint is None:
+                rows = conn.execute("SELECT * FROM subscriptions WHERE enabled=1").fetchall()
+            else:
+                rows = conn.execute("SELECT * FROM subscriptions WHERE enabled=1 AND endpoint=?", (endpoint,)).fetchall()
         return [
             Subscription(
                 endpoint=row["endpoint"], keys=json.loads(row["keys_json"]),
@@ -254,9 +296,15 @@ class WebPushService:
     def has_enabled_subscriptions(self) -> bool:
         return bool(self._subscriptions())
 
-    def status(self) -> dict[str, Any]:
+    def status(self, endpoint: str | None = None) -> dict[str, Any]:
         subs = self._subscriptions()
-        return {"enabled": True, "public_key": self._public_key, "device_count": len(subs)}
+        device = next((sub for sub in subs if sub.endpoint == endpoint), None)
+        return {
+            "enabled": self._worker is not None,
+            "public_key": self._public_key,
+            "device_count": len(subs),
+            "device": {"previews": device.previews} if device is not None else None,
+        }
 
     # -- watches ---------------------------------------------------------
     def arm_watch(self, chat_id: str, *, turn_id: str | None = None,
@@ -290,7 +338,7 @@ class WebPushService:
                 if row is not None:
                     conn.execute("DELETE FROM watches WHERE chat_id=?", (chat_id,))
                 return None
-            if row["turn_id"] and turn_id and row["turn_id"] != turn_id:
+            if row["turn_id"] and row["turn_id"] != turn_id:
                 return None  # watch belongs to a different (still running) task
             conn.execute("DELETE FROM watches WHERE chat_id=?", (chat_id,))
             return Watch(chat_id=row["chat_id"], turn_id=row["turn_id"], title=row["title"],
@@ -310,45 +358,66 @@ class WebPushService:
             except asyncio.CancelledError:
                 pass
             self._worker = None
+            self._queue = None
 
     async def _drain(self) -> None:
         assert self._queue is not None
+        queue = self._queue
         while True:
-            sub, payload = await self._queue.get()
+            job = await queue.get()
             try:
-                await self._send_one(sub, payload)
+                if job.result is None or not job.result.done():
+                    # Respect revocation even when the message was queued before it.
+                    if not self._subscriptions(job.subscription.endpoint):
+                        status = 410
+                    else:
+                        status = await self._send_one(job.subscription, job.payload,
+                                                      attempts=1 if job.result is not None else MAX_SEND_ATTEMPTS)
+                    if job.result is not None and not job.result.done():
+                        job.result.set_result(status)
+            except Exception:
+                logger.exception("Web Push queue job failed")
+                if job.result is not None and not job.result.done():
+                    job.result.set_result(0)
             finally:
-                self._queue.task_done()
+                queue.task_done()
 
-    async def _send_one(self, sub: Subscription, payload: str) -> None:
+    async def _send_one(self, sub: Subscription, payload: str, *, attempts: int) -> int:
         info = {"endpoint": sub.endpoint, "keys": sub.keys}
-        claims = {"sub": self._contact, "exp": int(self._clock()) + 3600}
-        for attempt in range(MAX_SEND_ATTEMPTS):
+        claims: dict[str, str | int] = {"sub": self._contact, "exp": int(self._clock()) + 3600}
+        status = 0
+        for attempt in range(attempts):
             try:
                 status = await asyncio.to_thread(self._sender, info, payload, self._private_pem, claims)
             except Exception:
-                logger.exception("webpush send failed for device {}", sub.device_id)
+                # Transport exceptions can include the private subscription URL.
+                logger.warning("Web Push sender raised a transport or configuration error")
                 status = 0
             if status in (404, 410):
                 self.unsubscribe(sub.endpoint)
-                return
+                return status
             if 200 <= status < 300:
-                return
-            if attempt + 1 < MAX_SEND_ATTEMPTS:
+                return status
+            if attempt + 1 < attempts:
                 await asyncio.sleep(0.5 * (attempt + 1))
-        logger.warning("webpush send exhausted for device {} (last status {})", sub.device_id, status)
+        logger.warning("Web Push send failed (provider status {})", status)
+        return status
 
-    def _enqueue(self, payload: dict[str, Any]) -> None:
+    def _enqueue(self, payload: dict[str, str]) -> bool:
         if self._queue is None:
-            return
+            return False
+        queued = False
         for sub in self._subscriptions():
-            body = payload["body"] if sub.previews else payload.get("generic_body", "nanobot")
-            item = {"title": payload["title"], "body": body, "url": payload["url"],
-                    "key": payload["key"], "tag": payload["key"]}
+            item = {"title": payload["title"] if sub.previews else "nanobot",
+                    "body": payload["body"] if sub.previews else payload["generic_body"],
+                    "url": payload["url"], "key": payload["key"]}
             try:
-                self._queue.put_nowait((sub, json.dumps(item, ensure_ascii=False)))
+                self._queue.put_nowait(PendingPush(sub, json.dumps(item, ensure_ascii=False)))
+                queued = True
             except asyncio.QueueFull:
-                logger.warning("webpush queue full; dropping notice for device {}", sub.device_id)
+                logger.warning("Web Push queue full; dropping notice")
+                break
+        return queued
 
     # -- public entry points ---------------------------------------------
     async def on_turn_end(self, chat_id: str, *, turn_id: str | None = None,
@@ -363,38 +432,42 @@ class WebPushService:
         failed = outcome != "completed"
         body = preview_excerpt(summary or watch.summary or answer_text)
         generic = "Task failed" if failed else "Task needs your input" if body and "?" in body else "Task completed"
-        self._enqueue({
+        return self._enqueue({
             "title": preview_excerpt(title or watch.title, max_chars=MAX_TITLE_CHARS, max_lines=1) or "nanobot",
             "body": body or generic,
             "generic_body": generic,
-            "url": f"/#/chat/{chat_id}",
+            "url": f"/#/chat/{quote(webui_session_key(chat_id), safe='')}",
             "key": f"webpush:{chat_id}:{turn_id or 'watch'}",
         })
-        return True
 
     async def notify_now(self, chat_id: str, *, title: str, body: str,
                          milestone_id: str | None = None) -> bool:
         """Immediate alert for a condition already reached. Deduped by milestone_id."""
+        if self._queue is None or self._queue.full() or not self.has_enabled_subscriptions():
+            return False
         if milestone_id:
             with self._lock, self._connect() as conn:
-                if conn.execute("SELECT 1 FROM sent_milestones WHERE chat_id=? AND milestone_id=?",
-                                (chat_id, milestone_id)).fetchone():
+                if not conn.execute("INSERT OR IGNORE INTO sent_milestones (chat_id, milestone_id) VALUES (?, ?)",
+                                    (chat_id, milestone_id)).rowcount:
                     return False
-                conn.execute("INSERT INTO sent_milestones (chat_id, milestone_id) VALUES (?, ?)",
-                             (chat_id, milestone_id))
-        self._enqueue({
+        return self._enqueue({
             "title": preview_excerpt(title, max_chars=MAX_TITLE_CHARS, max_lines=1) or "nanobot",
-            "body": preview_excerpt(body) or title,
-            "generic_body": title,
-            "url": f"/#/chat/{chat_id}",
+            "body": preview_excerpt(body) or "New task update",
+            "generic_body": "New task update",
+            "url": f"/#/chat/{quote(webui_session_key(chat_id), safe='')}",
             "key": f"webpush:{chat_id}:{milestone_id or 'now'}",
         })
-        return True
 
-    async def send_test(self, endpoint: str) -> bool:
-        subs = [s for s in self._subscriptions() if s.endpoint == endpoint]
+    async def send_test(self, endpoint: str) -> int | None:
+        """Return the provider status for this device only, or None if it cannot be queued."""
+        subs = self._subscriptions(endpoint)
+        queue = self._queue
         if not subs:
-            return False
-        self._enqueue({"title": "nanobot", "body": "Test notification.",
-                       "generic_body": "Test notification.", "url": "/#/settings?section=notifications", "key": "webpush:test"})
-        return True
+            return 410
+        if queue is None or queue.full():
+            return None
+        result: asyncio.Future[int] = asyncio.get_running_loop().create_future()
+        payload = json.dumps({"title": "nanobot", "body": "Test notification.",
+                              "url": "/#/settings?section=notifications", "key": "webpush:test"})
+        queue.put_nowait(PendingPush(subs[0], payload, result))
+        return await asyncio.wait_for(result, timeout=15)

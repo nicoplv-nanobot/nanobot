@@ -187,20 +187,31 @@ describe("browser notification worker", () => {
     expect(await send(visibleSw, { key: "test-1", test: true })).toHaveBeenCalledWith("submitted");
   });
 
-  it("shows Web Push payloads and rejects unsafe push data", async () => {
+  it.each([
+    ["/#/settings?section=notifications", "Test notification."],
+    ["/#/chat/websocket%3Aone", "Task completed"],
+  ])("displays and opens gateway Web Push targets with no open tabs: %s", async (path, body) => {
     const sw = loadSw();
-    await sw.fire("push", {
-      data: {
-        json: () => ({ title: "nanobot", body: "Task completed", url, key: "webpush:one" }),
-      },
-    });
+    const key = "webpush:one";
+    await sw.fire("push", { data: { json: () => ({ title: "nanobot", body, url: path, key }) } });
+    expect(sw.showNotification).toHaveBeenCalledOnce();
     expect(sw.showNotification).toHaveBeenCalledWith("nanobot", expect.objectContaining({
-      body: "Task completed", tag: "webpush:one", data: { url, key: "webpush:one" },
+      body, tag: key, data: { url: `${ORIGIN}${path}`, key },
     }));
-    await sw.fire("push", {
-      data: { json: () => ({ title: "nanobot", body: "x", url: "https://evil.example/#x", key: "bad" }) },
-    });
-    expect(sw.showNotification).toHaveBeenCalledTimes(1);
+    const options = sw.showNotification.mock.calls[0][1];
+    await sw.fire("notificationclick", { notification: { close: vi.fn(), data: options.data } });
+    expect(sw.openWindow).toHaveBeenCalledWith(`${ORIGIN}${path}`);
+  });
+
+  it("ignores malformed push data and unsafe click targets", async () => {
+    const sw = loadSw();
+    for (const data of [null, {}, ...[
+      "//other.test/#/chat/one", "/?token=secret#/chat/one", "/admin#/chat/one",
+      "https://user:pass@nanobot.test/#/chat/one",
+    ].map((url) => ({ title: "nanobot", body: "Message", key: "webpush:one", url }))]) {
+      await sw.fire("push", { data: { json: () => data } });
+    }
+    expect(sw.showNotification).not.toHaveBeenCalled();
   });
 
   it("routes notification clicks to safe targets, focuses the originating tab, and rejects unsafe destinations", async () => {

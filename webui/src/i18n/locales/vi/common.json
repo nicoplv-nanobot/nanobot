@@ -806,6 +806,8 @@
       "failed": "Tác vụ thất bại. Nhấp để xem chi tiết.",
       "interrupted": "Tác vụ cần chú ý. Nhấp để tiếp tục.",
       "webpush": {
+        "testAccepted": "Dịch vụ push đã chấp nhận yêu cầu thử nghiệm. Điều này không xác nhận thông báo đã hiển thị trên thiết bị này.",
+        "requestFailed": "Yêu cầu Web Push thất bại. Hãy kiểm tra đăng ký của thiết bị này và thử lại.",
         "title": "Web Push trên thiết bị này",
         "help": "Nhận thông báo ngay cả khi đã đóng tab. Mỗi thiết bị đăng ký riêng.",
         "enable": "Bật Web Push",

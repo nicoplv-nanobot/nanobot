@@ -51,6 +51,11 @@ class NotifyUserTool(Tool):
         from nanobot.webui.webpush import WebPushService
 
         service = WebPushService.instance()
+        status = service.status()
+        if not status["enabled"]:
+            return self.error("Web Push sender is unavailable in this gateway.")
+        if not status["device_count"]:
+            return self.error("No device is enrolled for Web Push. Enable it in Settings > Notifications.")
         if when == "on_stop":
             armed = service.arm_watch(ctx.chat_id, turn_id=ctx.turn_id or None,
                                       title=title or None, summary=message or None)
@@ -59,4 +64,4 @@ class NotifyUserTool(Tool):
             return "Watch armed: the user will get one push when this task finishes or needs input."
         queued = await service.notify_now(ctx.chat_id, title=title or "nanobot", body=message,
                                           milestone_id=milestone_id or None)
-        return "Alert queued." if queued else "Alert already sent for this milestone."
+        return "Alert queued." if queued else "No alert queued (already queued for this milestone or sender busy)."

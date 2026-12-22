@@ -875,6 +875,8 @@
       "failed": "Task failed. Click for details.",
       "interrupted": "Task needs attention. Click to continue.",
       "webpush": {
+        "testAccepted": "The push service accepted the test. This does not confirm it appeared on this device.",
+        "requestFailed": "The Web Push request failed. Check this device’s enrollment and try again.",
         "title": "Web Push on this device",
         "help": "Get a push even when this tab is closed. Each device enrolls separately.",
         "enable": "Enable Web Push",

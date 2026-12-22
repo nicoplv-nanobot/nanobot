@@ -875,6 +875,8 @@
       "failed": "Uppgiften misslyckades. Klicka för detaljer.",
       "interrupted": "Uppgiften kräver din uppmärksamhet. Klicka för att fortsätta.",
       "webpush": {
+        "testAccepted": "Pushtjänsten tog emot testet. Det bekräftar inte att notisen visades på den här enheten.",
+        "requestFailed": "Web Push-begäran misslyckades. Kontrollera enhetens registrering och försök igen.",
         "title": "Web Push på den här enheten",
         "help": "Få notiser även när fliken är stängd. Varje enhet registrerar sig separat.",
         "enable": "Aktivera Web Push",

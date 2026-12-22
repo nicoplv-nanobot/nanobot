@@ -1140,7 +1140,10 @@ class WebUICommandRouter:
                 return
             try:
                 if action == "webpush.status":
-                    await self.send_webui_response(connection, request_id, result=service.status())
+                    endpoint = payload.get("endpoint")
+                    await self.send_webui_response(connection, request_id, result=service.status(
+                        endpoint if isinstance(endpoint, str) else None,
+                    ))
                 elif action == "webpush.subscribe":
                     keys = payload.get("keys")
                     if not isinstance(keys, dict) or not isinstance(payload.get("endpoint"), str) or not isinstance(payload.get("device_id"), str):
@@ -1154,13 +1157,29 @@ class WebUICommandRouter:
                         service.unsubscribe(payload["endpoint"])
                     await self.send_webui_response(connection, request_id, result={"ok": True})
                 elif action == "webpush.set_previews":
-                    if isinstance(payload.get("endpoint"), str) and isinstance(payload.get("previews"), bool):
-                        service.set_previews(payload["endpoint"], payload["previews"])
-                    await self.send_webui_response(connection, request_id, result={"ok": True})
+                    if not isinstance(payload.get("endpoint"), str) or not isinstance(payload.get("previews"), bool):
+                        raise ValueError("invalid subscription preferences")
+                    if not service.set_previews(payload["endpoint"], payload["previews"]):
+                        await self.send_webui_response(connection, request_id, status=410, message="push subscription missing")
+                    else:
+                        await self.send_webui_response(connection, request_id, result={"ok": True})
                 elif action == "webpush.test":
-                    if isinstance(payload.get("endpoint"), str):
-                        await service.send_test(payload["endpoint"])
-                    await self.send_webui_response(connection, request_id, result={"ok": True})
+                    endpoint = payload.get("endpoint")
+                    if not isinstance(endpoint, str):
+                        raise ValueError("invalid push subscription")
+                    try:
+                        status = await service.send_test(endpoint)
+                    except TimeoutError:
+                        await self.send_webui_response(connection, request_id, status=504, message="push test timed out")
+                    else:
+                        if status is None:
+                            await self.send_webui_response(connection, request_id, status=503, message="push sender unavailable or busy")
+                        elif status in (404, 410):
+                            await self.send_webui_response(connection, request_id, status=410, message="push subscription expired or missing")
+                        elif 200 <= status < 300:
+                            await self.send_webui_response(connection, request_id, result={"accepted": True})
+                        else:
+                            await self.send_webui_response(connection, request_id, status=502, message="push service did not accept the test")
                 elif action == "webpush.watch":
                     chat_id = payload.get("chat_id")
                     if not isinstance(chat_id, str) or not chat_id:

@@ -806,6 +806,8 @@
       "failed": "La tarea falló. Haz clic para ver los detalles.",
       "interrupted": "La tarea necesita atención. Haz clic para continuar.",
       "webpush": {
+        "testAccepted": "El servicio push aceptó la prueba. Esto no confirma que se haya mostrado en este dispositivo.",
+        "requestFailed": "La solicitud de Web Push falló. Comprueba el registro de este dispositivo e inténtalo de nuevo.",
         "title": "Web Push en este dispositivo",
         "help": "Recibe notificaciones aunque la pestaña esté cerrada. Cada dispositivo se registra por separado.",
         "enable": "Activar Web Push",

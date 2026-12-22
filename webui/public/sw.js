@@ -22,8 +22,10 @@ const NETWORK_FIRST_STATIC_PATHS = new Set([
 ]);
 
 function notificationTarget(value) {
+  if (typeof value !== "string") return null;
   try {
-    const url = new URL(value);
+    // Gateway push payloads carry root-relative routes, with no browser origin.
+    const url = value.startsWith("/#/") ? new URL(value, self.location.origin) : new URL(value);
     if (url.origin !== self.location.origin || url.username || url.password || url.search || url.pathname !== "/") return null;
     return /^#\/(?:chat|temporary)\/[^?]+$/.test(url.hash)
       || url.hash === "#/settings?section=appearance"
@@ -78,6 +80,7 @@ self.addEventListener("push", (event) => {
   if (!event.data) return;
   let data;
   try { data = event.data.json(); } catch { return; }
+  if (!data || typeof data !== "object") return;
   const url = notificationTarget(data.url);
   if (!url || typeof data.title !== "string" || typeof data.body !== "string"
     || data.title.length > 160 || data.body.length > 300 || typeof data.key !== "string") return;

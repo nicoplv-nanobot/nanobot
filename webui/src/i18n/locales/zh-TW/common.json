@@ -806,6 +806,8 @@
       "failed": "任務失敗，點選查看詳情。",
       "interrupted": "任務需要處理，點選繼續。",
       "webpush": {
+        "testAccepted": "推播服務已接受測試，但尚未確認此裝置是否顯示通知。",
+        "requestFailed": "Web Push 請求失敗。請檢查此裝置的註冊狀態後再試。" ,
         "title": "此裝置的 Web 推送",
         "help": "即使關閉此分頁也能收到推送。每個裝置需單獨註冊。",
         "enable": "啟用 Web 推送",

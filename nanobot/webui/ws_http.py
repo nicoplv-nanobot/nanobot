@@ -1969,7 +1969,7 @@ class GatewayHTTPHandler:
         try:
             stat = response_path.stat()
             etag = f'W/"{stat.st_mtime_ns:x}-{stat.st_size:x}"'
-            if candidate.name == "index.html":
+            if candidate.name in {"index.html", "sw.js"}:
                 cache = "no-cache"
             else:
                 cache = "public, max-age=31536000, immutable"
