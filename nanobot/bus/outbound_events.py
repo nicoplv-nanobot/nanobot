@@ -105,6 +105,11 @@ class TurnEndEvent(AgentEvent):
 
 
 @dataclass(frozen=True)
+class TaskInputRequiredEvent(AgentEvent):
+    """The active task has explicitly paused and cannot continue without user input."""
+
+
+@dataclass(frozen=True)
 class GoalStatusEvent(AgentEvent):
     status: str
     started_at: float | None = None

@@ -118,17 +118,28 @@ const STATIC_SETTING_ENTRIES: readonly StaticSettingEntry[] = [
   },
 
   {
+    id: "notifications:automatic",
+    section: "notifications",
+    labelKey: "settings.notifications.automatic",
+    helpKeys: ["settings.notifications.automaticHelp"],
+  },
+  {
     id: "notifications:browser",
     section: "notifications",
     labelKey: "settings.rows.browserNotifications",
     helpKeys: ["settings.help.browserNotifications"],
   },
   {
+    id: "notifications:webpush",
+    section: "notifications",
+    labelKey: "settings.notifications.webpush.title",
+    helpKeys: ["settings.notifications.webpush.help", "settings.notifications.webpush.section"],
+  },
+  {
     id: "notifications:reply-preview",
     section: "notifications",
     labelKey: "settings.rows.notificationReplyPreview",
     helpKeys: ["settings.help.notificationReplyPreview"],
-    fallbackTargetId: "notifications:browser",
   },
   {
     id: "notifications:sound",

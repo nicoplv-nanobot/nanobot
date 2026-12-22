@@ -602,6 +602,7 @@ describe("webui i18n", () => {
         "app.pairing.queuePosition",
         "settings.apps.cliLabel",
         "settings.apps.filterCli",
+        "settings.notifications.webpush.section",
         "settings.providers.hk",
         "thread.composer.context.tokenUsage",
         "message.agentActivity.actionTarget",

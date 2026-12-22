@@ -119,7 +119,7 @@ class ToolRegistry:
             )
         ctx = current_request_context()
         if ctx and ctx.metadata.get(BACKGROUND_CHECK_META) and name in {
-            "message", "send_session_message", "cron", "local_trigger", "subagent",
+            "message", "send_session_message", "cron", "local_trigger", "subagent", "notify_user",
         }:
             return tool, params, ToolResult.error(f"Error: {name} is unavailable during a background check")
         if isinstance(tool, ContextAware) and ctx is not None:

@@ -28,7 +28,6 @@ import type {
   UIMessageTurnFields,
 } from "@/lib/thread-event-projection";
 import { formatQuotedUserMessage } from "@/lib/user-message-quote";
-import { playTurnCompleteSound } from "@/lib/notification-sound";
 import type {
   InboundEvent,
   OutboundCliAppMention,
@@ -968,7 +967,6 @@ export function useNanobotStream(
           : null;
         if (modelFailure && !isImageRequestFailure(modelFailure.errorKind)) setStreamError(modelFailure);
         applyProjectionEvent(ev, { sideChannel: sideChannelEvent });
-        playTurnCompleteSound();
         onTurnEnd?.();
         return;
       }

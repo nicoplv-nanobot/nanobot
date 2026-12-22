@@ -858,7 +858,16 @@
       "temperatureHint": "Atļautais diapazons: no {{min}} līdz {{max}}."
     },
     "notifications": {
+      "when": "Kad paziņot",
+      "delivery": "Piegāde šajā ierīcē",
+      "preferences": "Preferences",
+      "automatic": "Automātiski uzdevumu paziņojumi",
+      "automaticHelp": "Saņemiet paziņojumu, kad uzdevums pabeigts, neizdodas vai gaida jūsu atbildi. Ja izslēgts, tiek sūtīti tikai pieprasītie paziņojumi.",
+      "legacyAutomatic": "Tikai pārlūkā",
+      "legacyAutomaticHelp": "Iepriekšējais iestatījums sūta paziņojumus tikai tad, kad tīmekļa saskarne ir atvērta. Lai atļautu automātiskos fona paziņojumus, izslēdziet un atkal ieslēdziet šo iestatījumu.",
+      "policyFailed": "Neizdevās ielādēt vai saglabāt automātisko paziņojumu iestatījumu.",
       "scope": "Šī pārlūkprogramma",
+      "browser": "Pārlūkprogramma",
       "revoked": "Paziņojumu atļauja tika atsaukta. Paziņojumi tagad ir izslēgti. Atļaujiet paziņojumus šīs pārlūkprogrammas vietnes iestatījumos un pēc tam ieslēdziet tos šeit.",
       "retry": "Pārbaudīt vēlreiz",
       "test": "Pārbaudīt paziņojumu",
@@ -873,7 +882,21 @@
       "submitted": "Nosūtīts pārlūkprogrammai. Ja nekas neparādās, pārbaudiet sistēmas paziņojumus un režīmu Netraucēt.",
       "completed": "Uzdevums pabeigts. Noklikšķiniet, lai skatītu rezultātu.",
       "failed": "Uzdevums neizdevās. Noklikšķiniet, lai skatītu detaļas.",
-      "interrupted": "Uzdevumam nepieciešama uzmanība. Noklikšķiniet, lai turpinātu."
+      "interrupted": "Uzdevumam nepieciešama uzmanība. Noklikšķiniet, lai turpinātu.",
+      "webpush": {
+        "section": "Web Push",
+        "testAccepted": "Pašpiegādes pakalpojums pieņēma testu. Tas neapstiprina, ka paziņojums parādījās šajā ierīcē.",
+        "requestFailed": "Web Push pieprasījums neizdevās. Pārbaudiet šīs ierīces reģistrāciju un mēģiniet vēlreiz.",
+        "title": "Fona paziņojumi",
+        "help": "Saņemiet paziņojumus, ja tīmekļa saskarne tos nevar nosūtīt, arī tad, kad tā ir aizvērta.",
+        "enable": "Ieslēgt Web Push",
+        "disable": "Izslēgt Web Push",
+        "previews": "Rādīt priekšskatījumu",
+        "previewsHelp": "Rāda īsu rezultātu vai jautājumu. Izslēgts — vispārīgs ziņojums.",
+        "test": "Nosūtīt testu",
+        "unsupported": "Šis pārlūks vēl neatbalsta Web Push. Mēģiniet Chrome.",
+        "enrolled": "Šī ierīce ir reģistrēta."
+      }
     },
     "appearance": {
       "background": "Fons",
@@ -939,8 +962,8 @@
       "codeWrap": "Koda aplaušana",
       "brandLogos": "Zīmolu logotipi",
       "browserNotifications": "Pārlūkprogrammas paziņojumi",
-      "notificationReplyPreview": "Rādīt atbildes priekšskatījumu",
-      "notificationSound": "Pabeigšanas skaņa",
+      "notificationReplyPreview": "Rādīt paziņojumu priekšskatījumus",
+      "notificationSound": "Paziņojumu skaņa",
       "maxResults": "Rezultātu ierobežojums",
       "timeout": "Meklēšanas noildze",
       "jinaReader": "Lapu lasīšana ar Jina Reader",
@@ -972,9 +995,9 @@
     },
     "help": {
       "codeWrap": "Aplauzt garās koda rindas ērtākai lasīšanai.",
-      "browserNotifications": "Saņemt uzdevuma statusa paziņojumus, kamēr šī lapa darbojas fonā.",
-      "notificationReplyPreview": "Atbildes teksts var parādīties jūsu bloķēšanas ekrānā.",
-      "notificationSound": "Atskaņot skaņas signālu, kad atbilde ir pabeigta, pat atrodoties fonā.",
+      "browserNotifications": "Sūta paziņojumus tīmekļa saskarnē, kamēr tā ir atvērta.",
+      "notificationReplyPreview": "Rāda atbildes tekstu paziņojumos, arī bloķēšanas ekrānā.",
+      "notificationSound": "Atskaņo signālu tīmekļa saskarnes nosūtītajiem paziņojumiem.",
       "jinaReader": "Lapu lasīšanai dot priekšroku Jina Reader.\n\nIzmantot Jina Reader tīmekļa lapu lasīšanai, kad tas ir pieejams.",
       "imageProviderStatus": "Izmanto sadaļā Sniedzēji saglabātos piekļuves datus.",
       "localServiceAccess": "Pilnas piekļuves čaulas komandas var sasniegt lokālos pakalpojumus.\n\nAtļaut pilnas piekļuves čaulas komandām sasniegt localhost pakalpojumus.",

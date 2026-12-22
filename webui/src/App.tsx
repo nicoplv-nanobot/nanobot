@@ -186,7 +186,6 @@ export default function App() {
       webuiCapabilities={state.webuiCapabilities}
       allowUpdateFlow={state.runtimeSurface !== "native"}
     >
-      <BrowserNotifications client={state.client} />
       <QueuedGuidanceContext.Provider value={state.queue}>
         <BackgroundProvider><RemoteInstances><ToastProvider><AutomationDeletionProvider><Shell
           runtimeSurface={state.runtimeSurface}
@@ -1221,6 +1220,7 @@ function Shell({
   return (
     <ThemeProvider theme={theme}>
       <ChannelPairingProvider>
+      <BrowserNotifications client={client} chatId={chatVisible ? activeChatId : null} surfaceVisible={localActive && !managingConnections} />
       <StarPrompt ready={localActive && !managingConnections && !loading && !sidebarStateLoading} />
       <div
         data-workspace-shell=""

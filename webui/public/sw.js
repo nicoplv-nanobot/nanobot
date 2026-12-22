@@ -22,8 +22,10 @@ const NETWORK_FIRST_STATIC_PATHS = new Set([
 ]);
 
 function notificationTarget(value) {
+  if (typeof value !== "string") return null;
   try {
-    const url = new URL(value);
+    // Gateway push payloads carry root-relative routes, with no browser origin.
+    const url = value.startsWith("/#/") ? new URL(value, self.location.origin) : new URL(value);
     if (url.origin !== self.location.origin || url.username || url.password || url.search || url.pathname !== "/") return null;
     return /^#\/(?:chat|temporary)\/[^?]+$/.test(url.hash)
       || url.hash === "#/settings?section=appearance"
@@ -31,32 +33,56 @@ function notificationTarget(value) {
   } catch { return null; }
 }
 
-async function notifyClient(source, data) {
-  const url = notificationTarget(data.url);
-  if (!url || typeof data.key !== "string" || data.key.length > 2048 || typeof data.body !== "string" || data.body.length > 300
-    || (data.title !== undefined && (typeof data.title !== "string" || data.title.length > 160))) return "displayFailed";
-  const title = typeof data.title === "string" && data.title.trim() ? data.title : "nanobot";
+async function loadNoticeReceipts() {
   if (!noticeReceipts) {
     try {
       const saved = await (await caches.open(NOTICE_CACHE)).match(NOTICE_RECEIPTS);
-      noticeReceipts = saved ? await saved.json() : [];
+      const rows = saved ? await saved.json() : [];
+      noticeReceipts = Array.isArray(rows) ? rows : [];
     } catch { noticeReceipts = []; }
   }
-  noticeReceipts = noticeReceipts.filter((item) => item.time > Date.now() - 86_400_000);
-  if (noticeReceipts.some((item) => item.key === data.key)) return "skipped";
-  const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-  const visible = !data.test && windows.some((client) => client.visibilityState === "visible");
-  if (!visible) {
-    await self.registration.showNotification(title, {
-      body: data.body, tag: data.key, icon: "/brand/nanobot_icon_192.png",
-      data: { url, clientId: source.id },
-    });
+  noticeReceipts = noticeReceipts.filter((item) => item?.time > Date.now() - 86_400_000);
+}
+
+async function displayNotice(data, url, delivery, source) {
+  await loadNoticeReceipts();
+  const push = delivery === "push";
+  const liveOffer = delivery === "offer";
+  const expired = () => liveOffer && Date.now() >= data.deadline;
+  if (expired()) return "displayFailed";
+  // Only a receipt after successful submission counts as handled. In particular,
+  // a generic visibility suppression must leave the gateway free to fall back.
+  if (!push && noticeReceipts.some((item) => item.key === data.key)) return liveOffer ? "handled" : "skipped";
+  if (!push && (liveOffer || !data.test)) {
+    const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    if (expired()) return "displayFailed";
+    const visible = windows.some((client) => client.visibilityState === "visible" && (!liveOffer || client.id === source.id));
+    if (visible) return liveOffer ? "displayFailed" : "skipped";
   }
-  noticeReceipts = [...noticeReceipts, { key: data.key, time: Date.now() }].slice(-256);
+  // Every valid Push event must show a notification (userVisibleOnly), even
+  // when live delivery already succeeded but its acknowledgment was lost.
+  const title = typeof data.title === "string" && data.title.trim() ? data.title : "nanobot";
+  await self.registration.showNotification(title, {
+    body: data.body, tag: data.key, renotify: false, icon: "/brand/nanobot_icon_192.png",
+    data: push ? { url, key: data.key } : { url, clientId: source.id },
+  });
+  noticeReceipts = [...noticeReceipts.filter((item) => item.key !== data.key), { key: data.key, time: Date.now() }].slice(-256);
   try {
     await (await caches.open(NOTICE_CACHE)).put(NOTICE_RECEIPTS, new Response(JSON.stringify(noticeReceipts)));
   } catch { /* Storage is optional; the worker still deduplicates live tabs. */ }
-  return visible ? "skipped" : "submitted";
+  return "submitted";
+}
+
+function queueNotice(data, url, delivery, source) {
+  const work = noticeQueue.then(() => displayNotice(data, url, delivery, source));
+  noticeQueue = work.then(() => undefined, () => undefined);
+  return work;
+}
+
+function validNotice(data, requireTitle) {
+  return typeof data.key === "string" && data.key.length > 0 && data.key.length <= 2048
+    && typeof data.body === "string" && data.body.length <= 300
+    && ((!requireTitle && data.title === undefined) || (typeof data.title === "string" && data.title.length <= 160));
 }
 
 self.addEventListener("message", (event) => {
@@ -65,13 +91,29 @@ self.addEventListener("message", (event) => {
     event.ports[0]?.postMessage(typeof self.registration.showNotification === "function" ? "ready" : "workerUnavailable");
     return;
   }
-  if (event.data?.type !== "nanobot:notify") return;
-  const work = noticeQueue.then(() => notifyClient(event.source, event.data));
-  noticeQueue = work.then(() => undefined, () => undefined);
-  event.waitUntil(work.then(
+  const data = event.data;
+  const liveOffer = data?.type === "nanobot:notification-offer";
+  if (!liveOffer && data?.type !== "nanobot:notify") return;
+  const url = notificationTarget(data.url);
+  if (!url || !validNotice(data, liveOffer)
+    || (liveOffer && (!/^\/#\/(?:chat|temporary)\//.test(data.url) || !Number.isFinite(data.deadline)))) {
+    event.ports[0]?.postMessage("displayFailed");
+    return;
+  }
+  event.waitUntil(queueNotice(data, url, liveOffer ? "offer" : "test", event.source).then(
     (result) => event.ports[0]?.postMessage(result),
     () => event.ports[0]?.postMessage("displayFailed"),
   ));
+});
+
+self.addEventListener("push", (event) => {
+  if (!event.data) return;
+  let data;
+  try { data = event.data.json(); } catch { return; }
+  if (!data || typeof data !== "object") return;
+  const url = notificationTarget(data.url);
+  if (!url || !validNotice(data, true) || new URL(url).hash.startsWith("#/temporary/")) return;
+  event.waitUntil(queueNotice(data, url, "push"));
 });
 
 self.addEventListener("notificationclick", (event) => {

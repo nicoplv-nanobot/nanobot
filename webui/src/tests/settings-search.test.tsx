@@ -85,6 +85,27 @@ describe("Settings sidebar search", () => {
     await waitFor(() => expect(proxyInput).toHaveFocus());
   });
 
+  it("finds automatic notifications, background delivery by its old name, and the unified preview row", async () => {
+    await setAppLanguage("en");
+    const user = userEvent.setup();
+    renderSettingsView({ initialSection: "overview", showSidebar: true, initialSettings: settingsPayload() });
+    await user.click(screen.getByRole("button", { name: "Search settings" }));
+    const input = screen.getByRole("combobox", { name: "Search settings" });
+
+    await user.type(input, "automatic task");
+    expect(await screen.findByRole("option", { name: /automatic task notifications/i })).toBeVisible();
+    await user.clear(input);
+    await user.type(input, "Web Push");
+    expect(await screen.findByRole("option", { name: /background notifications/i })).toBeVisible();
+    await user.clear(input);
+    await user.type(input, "notification previews");
+    await user.click(await screen.findByRole("option", { name: /show notification previews/i }));
+
+    const preview = await screen.findByRole("switch", { name: "Show notification previews" });
+    await waitFor(() => expect(preview).toHaveFocus());
+    expect(preview).toHaveAttribute("aria-checked", "false");
+  });
+
   it("opens nested capability dialogs when jumping to a deep setting", async () => {
     await setAppLanguage("en");
     const user = userEvent.setup();

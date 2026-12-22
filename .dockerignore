@@ -13,3 +13,6 @@ nanobot/web/dist/
 node_modules/
 bridge/dist/
 workspace/
+.venv/
+.fork/
+home-fork/

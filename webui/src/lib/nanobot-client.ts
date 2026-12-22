@@ -2,7 +2,7 @@ import i18n from "i18next";
 import { resolveInitialLocale } from "../i18n/config";
 import { uploadAttachments, uploadCapability, type AttachmentReference, type UploadCapability } from "../../../packages/client-events/attachments";
 import { DeliveryReceipts } from "../../../packages/client-events/delivery";
-import { decodeNotification } from "../../../packages/client-events/notifications";
+import { decodeNotification, decodeNotificationOffer, type NotificationAck, type NotificationOffer, type NotificationPresence } from "../../../packages/client-events/notifications";
 import type {
   ActiveDialogueIntent,
   ActiveDialogueRow,
@@ -95,6 +95,7 @@ export interface TaskNotice {
   temporary: boolean;
   sessionKey?: string;
 }
+type NotificationOfferHandler = (offer: NotificationOffer, session: symbol) => void;
 type StatusHandler = (status: ConnectionStatus) => void;
 type RunCompletionHandler = (chatId: string) => void;
 type RuntimeModelHandler = (modelName: string | null, modelPreset?: string | null) => void;
@@ -229,6 +230,7 @@ export class NanobotClient {
   private runCompletionHandlers = new Set<RunCompletionHandler>();
   private errorHandlers = new Set<ErrorHandler>();
   private taskNoticeHandlers = new Set<(notice: TaskNotice) => void>();
+  private notificationOfferHandlers = new Set<NotificationOfferHandler>();
   private pairingChangeHandlers = new Set<PairingChangeHandler>();
   private readyHandlers = new Set<() => void>();
   private chatHandlers = new Map<string, Set<EventHandler>>();
@@ -405,6 +407,21 @@ export class NanobotClient {
   onTaskNotice(handler: (notice: TaskNotice) => void): Unsubscribe {
     this.taskNoticeHandlers.add(handler);
     return () => { this.taskNoticeHandlers.delete(handler); };
+  }
+
+  onNotificationOffer(handler: NotificationOfferHandler): Unsubscribe {
+    this.notificationOfferHandlers.add(handler);
+    return () => { this.notificationOfferHandlers.delete(handler); };
+  }
+
+  // Live control frames are never queued or replayed on another socket.
+  sendNotificationPresence(presence: NotificationPresence): boolean {
+    return this.connection.send(JSON.stringify({ type: "notification_presence", ...presence }));
+  }
+
+  sendNotificationAck(ack: NotificationAck, session: symbol): boolean {
+    return this.connectionSession === session
+      && this.connection.send(JSON.stringify({ type: "notification_ack", ...ack }));
   }
 
   onError(handler: ErrorHandler): Unsubscribe {
@@ -806,9 +823,9 @@ export class NanobotClient {
   }
 
   private handleMessage(raw: string): void {
-    let parsed: InboundEvent;
+    let parsed: InboundEvent | NotificationOffer;
     try {
-      parsed = JSON.parse(raw) as InboundEvent;
+      parsed = JSON.parse(raw) as InboundEvent | NotificationOffer;
       if (decodeNotification(parsed) === null) return;
     } catch {
       if (wsInboundDebugEnabled()) {
@@ -816,6 +833,15 @@ export class NanobotClient {
           "[nanobot ws inbound] invalid JSON",
           raw.length > 400 ? `${raw.slice(0, 400)}… (${raw.length} chars)` : raw,
         );
+      }
+      return;
+    }
+
+    if (parsed.event === "notification_offer") {
+      const offer = decodeNotificationOffer(parsed);
+      const session = this.connectionSession;
+      if (offer && session) {
+        for (const handler of this.notificationOfferHandlers) handler(offer, session);
       }
       return;
     }

@@ -1,0 +1,107 @@
+{
+  "en": {
+    "completed": "Task completed. Click to view the result.",
+    "failed": "Task failed. Click for details.",
+    "input_required": "Task needs attention. Click to continue.",
+    "milestone": "A task reached a milestone. Click for details.",
+    "test": "This is a test notification."
+  },
+  "es": {
+    "completed": "Tarea completada. Haz clic para ver el resultado.",
+    "failed": "La tarea falló. Haz clic para ver los detalles.",
+    "input_required": "La tarea necesita atención. Haz clic para continuar.",
+    "milestone": "Una tarea alcanzó un hito. Haz clic para ver los detalles.",
+    "test": "Esta es una notificación de prueba."
+  },
+  "fr": {
+    "completed": "Tâche terminée. Cliquez pour voir le résultat.",
+    "failed": "La tâche a échoué. Cliquez pour les détails.",
+    "input_required": "La tâche demande votre attention. Cliquez pour continuer.",
+    "milestone": "Une tâche a franchi une étape. Cliquez pour voir les détails.",
+    "test": "Ceci est une notification de test."
+  },
+  "he": {
+    "completed": "המשימה הושלמה. לחיצה תציג את התוצאה.",
+    "failed": "המשימה נכשלה. לחיצה תציג פרטים.",
+    "input_required": "המשימה דורשת תשומת לב. לחיצה תאפשר להמשיך.",
+    "milestone": "משימה הגיעה לאבן דרך. לחיצה תציג פרטים.",
+    "test": "זו התראת בדיקה."
+  },
+  "id": {
+    "completed": "Tugas selesai. Klik untuk melihat hasilnya.",
+    "failed": "Tugas gagal. Klik untuk melihat detailnya.",
+    "input_required": "Tugas perlu perhatian. Klik untuk melanjutkan.",
+    "milestone": "Tugas telah mencapai tonggak. Klik untuk melihat detailnya.",
+    "test": "Ini adalah notifikasi uji."
+  },
+  "ja": {
+    "completed": "タスクが完了しました。クリックして結果を確認。",
+    "failed": "タスクが失敗しました。クリックして詳細を確認。",
+    "input_required": "対応が必要です。クリックして続行。",
+    "milestone": "タスクが節目に到達しました。クリックして詳細を確認。",
+    "test": "これはテスト通知です。"
+  },
+  "ko": {
+    "completed": "작업이 완료되었습니다. 눌러서 결과를 확인하세요.",
+    "failed": "작업이 실패했습니다. 눌러서 자세히 확인하세요.",
+    "input_required": "확인이 필요합니다. 눌러서 계속하세요.",
+    "milestone": "작업이 주요 단계에 도달했습니다. 눌러서 자세히 확인하세요.",
+    "test": "테스트 알림입니다."
+  },
+  "lv": {
+    "completed": "Uzdevums pabeigts. Noklikšķiniet, lai skatītu rezultātu.",
+    "failed": "Uzdevums neizdevās. Noklikšķiniet, lai skatītu detaļas.",
+    "input_required": "Uzdevumam nepieciešama uzmanība. Noklikšķiniet, lai turpinātu.",
+    "milestone": "Uzdevums sasniedzis nozīmīgu posmu. Noklikšķiniet, lai skatītu detaļas.",
+    "test": "Šis ir testa paziņojums."
+  },
+  "pl": {
+    "completed": "Zadanie ukończone. Kliknij, aby zobaczyć wynik.",
+    "failed": "Zadanie nie powiodło się. Kliknij, aby poznać szczegóły.",
+    "input_required": "Zadanie wymaga uwagi. Kliknij, aby kontynuować.",
+    "milestone": "Zadanie osiągnęło ważny etap. Kliknij, aby poznać szczegóły.",
+    "test": "To jest powiadomienie testowe."
+  },
+  "pt-BR": {
+    "completed": "Tarefa concluída. Clique para ver o resultado.",
+    "failed": "A tarefa falhou. Clique para ver os detalhes.",
+    "input_required": "A tarefa precisa de atenção. Clique para continuar.",
+    "milestone": "Uma tarefa atingiu um marco. Clique para ver os detalhes.",
+    "test": "Esta é uma notificação de teste."
+  },
+  "ru": {
+    "completed": "Задача завершена. Нажмите, чтобы посмотреть результат.",
+    "failed": "Задача завершилась с ошибкой. Нажмите, чтобы посмотреть подробности.",
+    "input_required": "Задача требует внимания. Нажмите, чтобы продолжить.",
+    "milestone": "Задача достигла важного этапа. Нажмите, чтобы посмотреть подробности.",
+    "test": "Это тестовое уведомление."
+  },
+  "sv": {
+    "completed": "Uppgiften är klar. Klicka för att se resultatet.",
+    "failed": "Uppgiften misslyckades. Klicka för detaljer.",
+    "input_required": "Uppgiften kräver din uppmärksamhet. Klicka för att fortsätta.",
+    "milestone": "En uppgift nådde en milstolpe. Klicka för detaljer.",
+    "test": "Det här är en testavisering."
+  },
+  "vi": {
+    "completed": "Tác vụ đã hoàn tất. Nhấp để xem kết quả.",
+    "failed": "Tác vụ thất bại. Nhấp để xem chi tiết.",
+    "input_required": "Tác vụ cần chú ý. Nhấp để tiếp tục.",
+    "milestone": "Tác vụ đã đạt một cột mốc. Nhấp để xem chi tiết.",
+    "test": "Đây là thông báo thử."
+  },
+  "zh-CN": {
+    "completed": "任务已完成，点击查看结果。",
+    "failed": "任务失败，点击查看详情。",
+    "input_required": "任务需要处理，点击继续。",
+    "milestone": "任务达到一个里程碑，点击查看详情。",
+    "test": "这是一条测试通知。"
+  },
+  "zh-TW": {
+    "completed": "任務已完成，點選查看結果。",
+    "failed": "任務失敗，點選查看詳情。",
+    "input_required": "任務需要處理，點選繼續。",
+    "milestone": "任務達到一個里程碑，點選查看詳情。",
+    "test": "這是一則測試通知。"
+  }
+}

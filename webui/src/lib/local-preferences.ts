@@ -14,14 +14,17 @@ export interface LocalPreferences {
   streamingTextMode: StreamingTextMode;
   brandLogos: boolean;
   browserNotifications: boolean;
+  notificationLegacyAutomatic: boolean;
   notificationReplyPreview: boolean;
+  // Pending reconciliation with the gateway. Remember the old browser choice only if opted in.
+  notificationPreviewMigration?: "on" | "off" | "push-only";
   notificationSound: boolean;
   fileEditDisplayMode: FileEditDisplayMode;
 }
 
 export const LOCAL_PREFS_STORAGE_KEY = "nanobot-webui.settings-preferences";
 export const LOCAL_PREFS_CHANGED_EVENT = "nanobot-webui.local-preferences-changed";
-const LOCAL_PREFS_SCHEMA_VERSION = 1;
+const LOCAL_PREFS_SCHEMA_VERSION = 2;
 
 type PersistedLocalPreferences = Partial<LocalPreferences> & {
   schemaVersion?: number;
@@ -36,6 +39,7 @@ export const DEFAULT_LOCAL_PREFS: LocalPreferences = {
   streamingTextMode: "letter",
   brandLogos: true,
   browserNotifications: false,
+  notificationLegacyAutomatic: false,
   notificationReplyPreview: false,
   notificationSound: false,
   fileEditDisplayMode: "summary",
@@ -52,8 +56,14 @@ function normalizeStreamingTextMode(value: unknown): StreamingTextMode {
 export function readLocalPreferences(): LocalPreferences {
   try {
     const raw = window.localStorage.getItem(LOCAL_PREFS_STORAGE_KEY);
-    if (!raw) return DEFAULT_LOCAL_PREFS;
-    const parsed = JSON.parse(raw) as PersistedLocalPreferences;
+    // A previous push-only enrollment may have had no local preferences at all.
+    const parsed = (raw ? JSON.parse(raw) : {}) as PersistedLocalPreferences;
+    const legacy = parsed.schemaVersion === undefined || parsed.schemaVersion === 1;
+    const browserNotifications = parsed.browserNotifications === true;
+    const migration = parsed.notificationPreviewMigration;
+    const notificationPreviewMigration = legacy
+      ? browserNotifications ? (parsed.notificationReplyPreview === true ? "on" : "off") : "push-only"
+      : migration === "on" || migration === "off" || migration === "push-only" ? migration : undefined;
     return {
       themeStyle: parsed.themeStyle === "paper" || parsed.themeStyle === "sunset"
         || parsed.themeStyle === "custom" || parsed.themeStyle === "plain"
@@ -66,11 +76,11 @@ export function readLocalPreferences(): LocalPreferences {
         : DEFAULT_LOCAL_PREFS.customReadingTextSize,
       codeWrap: parsed.codeWrap !== false,
       streamingTextMode: normalizeStreamingTextMode(parsed.streamingTextMode),
-      brandLogos: parsed.schemaVersion === LOCAL_PREFS_SCHEMA_VERSION
-        ? parsed.brandLogos !== false
-        : true,
-      browserNotifications: parsed.browserNotifications === true,
-      notificationReplyPreview: parsed.notificationReplyPreview === true,
+      brandLogos: (parsed.schemaVersion !== 1 && parsed.schemaVersion !== LOCAL_PREFS_SCHEMA_VERSION) || parsed.brandLogos !== false,
+      browserNotifications,
+      notificationLegacyAutomatic: browserNotifications && (legacy || parsed.notificationLegacyAutomatic === true),
+      notificationReplyPreview: !notificationPreviewMigration && parsed.notificationReplyPreview === true,
+      ...(notificationPreviewMigration ? { notificationPreviewMigration } : {}),
       notificationSound: parsed.notificationSound === true,
       fileEditDisplayMode: normalizeFileEditDisplayMode(parsed.fileEditDisplayMode),
     };
@@ -80,16 +90,19 @@ export function readLocalPreferences(): LocalPreferences {
 }
 
 export function writeLocalPreferences(preferences: LocalPreferences): void {
+  const normalized = !preferences.browserNotifications && preferences.notificationLegacyAutomatic
+    ? { ...preferences, notificationLegacyAutomatic: false }
+    : preferences;
   try {
     window.localStorage.setItem(LOCAL_PREFS_STORAGE_KEY, JSON.stringify({
       schemaVersion: LOCAL_PREFS_SCHEMA_VERSION,
-      ...preferences,
+      ...normalized,
     }));
   } catch {
     // Browser-only preferences should never block settings.
   }
   window.dispatchEvent(new CustomEvent<LocalPreferences>(
     LOCAL_PREFS_CHANGED_EVENT,
-    { detail: preferences },
+    { detail: normalized },
   ));
 }

@@ -6,6 +6,7 @@ from nanobot.bus.outbound_events import (
     RetryStatusEvent,
     StreamDeltaEvent,
     StreamEndEvent,
+    TaskInputRequiredEvent,
 )
 from nanobot.context_sources import PromptSourcesEvent
 from nanobot.events import (
@@ -21,6 +22,7 @@ NotificationAudience = Literal["channel", "lifecycle", "interactive"]
 
 NOTIFICATION_AUDIENCES: dict[type[AgentEvent], NotificationAudience] = {
     ProgressEvent: "lifecycle",
+    TaskInputRequiredEvent: "lifecycle",
     FileEditEvent: "lifecycle",
     StreamDeltaEvent: "channel",
     StreamEndEvent: "channel",

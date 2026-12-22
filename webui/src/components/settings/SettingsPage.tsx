@@ -693,7 +693,7 @@ export function SettingsPage({
         return <AppearanceSettings themePreference={themePreference} onChangeTheme={onChangeTheme}
           localPrefs={localPrefs} onChangeLocalPrefs={setLocalPrefs} />;
       case "notifications":
-        return <NotificationSettings localPrefs={localPrefs} onChangeLocalPrefs={setLocalPrefs} />;
+        return <NotificationSettings localPrefs={localPrefs} onChangeLocalPrefs={setLocalPrefs} client={client} />;
       case "channels":
         return (
           <ChannelsSettings

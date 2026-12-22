@@ -858,7 +858,16 @@
       "temperatureHint": "Dozwolony zakres: od {{min}} do {{max}}."
     },
     "notifications": {
+      "when": "Kiedy powiadamiać",
+      "delivery": "Dostarczanie na tym urządzeniu",
+      "preferences": "Preferencje",
+      "automatic": "Automatyczne powiadomienia o zadaniach",
+      "automaticHelp": "Powiadamia o ukończeniu zadania, błędzie lub potrzebie odpowiedzi. Po wyłączeniu wysyłane są tylko powiadomienia na żądanie.",
+      "legacyAutomatic": "Tylko w przeglądarce",
+      "legacyAutomaticHelp": "Poprzednie ustawienie działa tylko przy otwartym interfejsie WWW. Aby zezwolić na automatyczne powiadomienia w tle, wyłącz je i włącz ponownie.",
+      "policyFailed": "Nie udało się wczytać lub zapisać ustawienia automatycznych powiadomień.",
       "scope": "Ta przeglądarka",
+      "browser": "Przeglądarka",
       "revoked": "Cofnięto zgodę na powiadomienia, więc zostały wyłączone. Zezwól na nie w ustawieniach witryny w tej przeglądarce, a następnie włącz je tutaj.",
       "retry": "Sprawdź ponownie",
       "test": "Powiadomienie testowe",
@@ -873,7 +882,21 @@
       "submitted": "Wysłano do przeglądarki. Jeśli nic się nie pojawi, sprawdź ustawienia powiadomień systemowych i trybu „Nie przeszkadzać”.",
       "completed": "Zadanie ukończone. Kliknij, aby zobaczyć wynik.",
       "failed": "Zadanie nie powiodło się. Kliknij, aby poznać szczegóły.",
-      "interrupted": "Zadanie wymaga uwagi. Kliknij, aby kontynuować."
+      "interrupted": "Zadanie wymaga uwagi. Kliknij, aby kontynuować.",
+      "webpush": {
+        "section": "Web Push",
+        "testAccepted": "Usługa push przyjęła test. Nie potwierdza to wyświetlenia powiadomienia na tym urządzeniu.",
+        "requestFailed": "Żądanie Web Push nie powiodło się. Sprawdź rejestrację tego urządzenia i spróbuj ponownie.",
+        "title": "Powiadomienia w tle",
+        "help": "Otrzymuj powiadomienia, gdy interfejs WWW nie może ich dostarczyć, nawet po jego zamknięciu.",
+        "enable": "Włącz Web Push",
+        "disable": "Wyłącz Web Push",
+        "previews": "Pokaż podgląd",
+        "previewsHelp": "Krótki wynik lub pytanie. Wyłączone wysyła ogólny komunikat.",
+        "test": "Wyślij test",
+        "unsupported": "Ta przeglądarka jeszcze nie obsługuje Web Push. Wypróbuj Chrome.",
+        "enrolled": "To urządzenie jest zarejestrowane."
+      }
     },
     "appearance": {
       "background": "Tło",
@@ -939,8 +962,8 @@
       "codeWrap": "Zawijanie kodu",
       "brandLogos": "Logotypy marek",
       "browserNotifications": "Powiadomienia przeglądarki",
-      "notificationReplyPreview": "Pokazuj podgląd odpowiedzi",
-      "notificationSound": "Dźwięk zakończenia",
+      "notificationReplyPreview": "Pokaż podgląd w powiadomieniach",
+      "notificationSound": "Dźwięk powiadomień",
       "maxResults": "Limit wyników",
       "timeout": "Limit czasu wyszukiwania",
       "jinaReader": "Czytnik Jina",
@@ -972,9 +995,9 @@
     },
     "help": {
       "codeWrap": "Zawijaj długie wiersze kodu, aby ułatwić czytanie.",
-      "browserNotifications": "Otrzymuj powiadomienia o stanie zadań, gdy ta strona działa w tle.",
-      "notificationReplyPreview": "Tekst odpowiedzi może pojawić się na ekranie blokady.",
-      "notificationSound": "Odtwarzaj dźwięk po zakończeniu odpowiedzi, także w tle.",
+      "browserNotifications": "Dostarcza powiadomienia przez interfejs WWW, gdy jest otwarty.",
+      "notificationReplyPreview": "Wyświetla tekst odpowiedzi w powiadomieniach, także na ekranie blokady.",
+      "notificationSound": "Odtwarza dźwięk powiadomień dostarczanych przez interfejs WWW.",
       "jinaReader": "Preferuj Jina Reader do odczytu stron.\n\nUżywaj Jina Reader do odczytu stron internetowych, gdy jest dostępny.",
       "imageProviderStatus": "Używa danych uwierzytelniających zapisanych w sekcji „Dostawcy”.",
       "localServiceAccess": "Polecenia powłoki z pełnym dostępem mogą łączyć się z usługami lokalnymi.\n\nZezwól poleceniom powłoki z pełnym dostępem na łączenie się z usługami na hoście localhost.",

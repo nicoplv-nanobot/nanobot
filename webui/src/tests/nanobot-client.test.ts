@@ -111,6 +111,45 @@ afterEach(() => {
 });
 
 describe("NanobotClient", () => {
+  it("isolates notification offers from chat and never replays their control frames", async () => {
+    const { client, socket } = openClient({ reconnect: true });
+    const originalSession = client.connectionSession!;
+    const offer = {
+      event: "notification_offer", mode: "browser", chat_id: "target", notice_id: "notice:shared",
+      url: "/#/chat/websocket%3Atarget", title: "test", body: "body", ttl_ms: 1500, expires_at_ms: Date.now() + 1500,
+    };
+    const notify = vi.fn();
+    const unsubscribe = client.onNotificationOffer(notify);
+    const chat = vi.fn();
+    client.onChat("target", chat);
+    socket.fakeMessage({ ...offer, ttl_ms: "1500" });
+    socket.fakeMessage({ ...offer, mode: "push" });
+    socket.fakeMessage(offer);
+    expect(notify.mock.calls).toEqual([[offer, originalSession]]);
+    expect(chat).not.toHaveBeenCalled();
+    unsubscribe();
+    socket.fakeMessage(offer);
+    expect(notify).toHaveBeenCalledOnce();
+
+    const presence = { device_id: "device", browser: true, legacy_automatic: false, previews: false,
+      locale: "en", visible: false, focused: false, chat_id: null };
+    const ack = { device_id: "device", notice_id: offer.notice_id, status: "submitted" } as const;
+    expect(client.sendNotificationPresence(presence)).toBe(true);
+    expect(client.sendNotificationAck(ack, originalSession)).toBe(true);
+    expect(socket.sent.slice(-2).map(row => JSON.parse(row))).toEqual([
+      { type: "notification_presence", ...presence }, { type: "notification_ack", ...ack },
+    ]);
+    socket.fakeCloseWithCode(1006);
+    expect(client.sendNotificationPresence(presence)).toBe(false);
+    expect(client.sendNotificationAck(ack, originalSession)).toBe(false);
+    await vi.advanceTimersByTimeAsync(500);
+    const nextSocket = lastSocket();
+    expect(nextSocket).not.toBe(socket);
+    nextSocket.fakeOpen();
+    expect(client.sendNotificationAck(ack, originalSession)).toBe(false);
+    expect(nextSocket.sent.some(row => row.includes("notification_"))).toBe(false);
+  });
+
   it("serializes outbound message options, locale, attachments, and optional fields", async () => {
     for (const modelOptions of [
       { reasoning_effort: "high", codex_fast_mode: true },

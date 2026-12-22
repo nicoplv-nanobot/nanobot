@@ -187,6 +187,97 @@ describe("browser notification worker", () => {
     expect(await send(visibleSw, { key: "test-1", test: true })).toHaveBeenCalledWith("submitted");
   });
 
+  it("reuses the notification tag when a lost live acknowledgment causes a push", async () => {
+    const sw = loadSw();
+    const payload = { title: "nanobot", body: "Task completed", key: "notice:shared", url: "/#/chat/websocket%3Aone" };
+    await send(sw, payload);
+    await sw.fire("push", { data: { json: () => payload } });
+    expect(sw.showNotification).toHaveBeenCalledTimes(2); // Push must satisfy userVisibleOnly.
+    expect(sw.showNotification).toHaveBeenLastCalledWith("nanobot", expect.objectContaining({
+      tag: payload.key, renotify: false,
+    }));
+  });
+
+  const liveOffer = (overrides = {}) => ({
+    type: "nanobot:notification-offer", key: "notice:shared", title: "nanobot", body: "Task completed",
+    url: "/#/chat/websocket%3Aone", deadline: Date.now() + 1_500, ...overrides,
+  });
+
+  it("recognizes push-first receipts across restarts without suppressing a Push event", async () => {
+    const sw = loadSw();
+    const payload = liveOffer();
+    const push = () => sw.fire("push", { data: { json: () => payload } });
+    await Promise.all([push(), push()]);
+    expect(sw.showNotification).toHaveBeenCalledTimes(2);
+    expect(sw.showNotification).toHaveBeenLastCalledWith("nanobot", expect.objectContaining({ tag: payload.key, renotify: false }));
+    const restarted = loadSw(sw.noticeStore);
+    expect(await send(restarted, payload)).toHaveBeenCalledWith("handled");
+    expect(restarted.showNotification).not.toHaveBeenCalled();
+  });
+
+  it("checks live-offer deadlines after waiting in the same queue as Push", async () => {
+    const now = vi.spyOn(Date, "now");
+    const start = Date.now();
+    try {
+      now.mockReturnValue(start);
+      const sw = loadSw();
+      let finish!: () => void;
+      sw.showNotification.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve; }));
+      const push = sw.fire("push", { data: { json: () => liveOffer({ key: "pushed" }) } });
+      const offer = send(sw, liveOffer());
+      await vi.waitFor(() => expect(sw.showNotification).toHaveBeenCalledOnce());
+      now.mockReturnValue(start + 1_501);
+      finish();
+      expect(await offer).toHaveBeenCalledWith("displayFailed");
+      await push;
+      expect(sw.showNotification).toHaveBeenCalledOnce();
+    } finally { now.mockRestore(); }
+  });
+
+  it("does not persist an ambiguous live skip, and keeps temporary clicks local", async () => {
+    const sw = loadSw();
+    const payload = liveOffer({ url: "/#/temporary/one" });
+    const tab = { ...source, visibilityState: "visible", postMessage: vi.fn(), focus: vi.fn() };
+    sw.matchClients.mockResolvedValue([tab]);
+    expect(await send(sw, payload)).toHaveBeenCalledWith("displayFailed");
+    expect(sw.showNotification).not.toHaveBeenCalled();
+    tab.visibilityState = "hidden";
+    expect(await send(sw, payload)).toHaveBeenCalledWith("submitted");
+    const { data: clickData } = sw.showNotification.mock.calls[0][1];
+    await sw.fire("notificationclick", { notification: { close: vi.fn(), data: clickData } });
+    expect(tab.postMessage).toHaveBeenCalledWith({ type: "nanobot:notification-click", url: `${ORIGIN}/#/temporary/one` });
+    expect(sw.openWindow).not.toHaveBeenCalled();
+    await sw.fire("push", { data: { json: () => payload } });
+    expect(sw.showNotification).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["/#/settings?section=notifications", "Test notification."],
+    ["/#/chat/websocket%3Aone", "Task completed"],
+  ])("displays and opens gateway Web Push targets with no open tabs: %s", async (path, body) => {
+    const sw = loadSw();
+    const key = "webpush:one";
+    await sw.fire("push", { data: { json: () => ({ title: "nanobot", body, url: path, key }) } });
+    expect(sw.showNotification).toHaveBeenCalledOnce();
+    expect(sw.showNotification).toHaveBeenCalledWith("nanobot", expect.objectContaining({
+      body, tag: key, data: { url: `${ORIGIN}${path}`, key },
+    }));
+    const options = sw.showNotification.mock.calls[0][1];
+    await sw.fire("notificationclick", { notification: { close: vi.fn(), data: options.data } });
+    expect(sw.openWindow).toHaveBeenCalledWith(`${ORIGIN}${path}`);
+  });
+
+  it("ignores malformed push data and unsafe click targets", async () => {
+    const sw = loadSw();
+    for (const data of [null, {}, ...[
+      "//other.test/#/chat/one", "/?token=secret#/chat/one", "/admin#/chat/one",
+      "https://user:pass@nanobot.test/#/chat/one",
+    ].map((url) => ({ title: "nanobot", body: "Message", key: "webpush:one", url }))]) {
+      await sw.fire("push", { data: { json: () => data } });
+    }
+    expect(sw.showNotification).not.toHaveBeenCalled();
+  });
+
   it("routes notification clicks to safe targets, focuses the originating tab, and rejects unsafe destinations", async () => {
     const testSw = loadSw();
     for (const section of ["notifications", "appearance"]) {

@@ -399,6 +399,7 @@ class WebSocketChannel(BaseChannel):
             temporary_chats=gateway.temporary_chats,
             session_projection=gateway.session_projection,
             dialogues=dialogues,
+            notifications=gateway.webpush.notifications if gateway.webpush is not None else None,
         )
         self._commands = WebUICommandRouter(self, gateway, outbound=self._outbound, dialogues=dialogues)
 
@@ -638,6 +639,8 @@ class WebSocketChannel(BaseChannel):
             )
 
     async def start(self) -> None:
+        if self.gateway.webpush is not None:
+            self.gateway.webpush.start()
         self.gateway.http.remote_instances.resume()
         from nanobot.utils.logging_bridge import redirect_lib_logging
 
@@ -883,6 +886,8 @@ class WebSocketChannel(BaseChannel):
 
 
     async def stop(self) -> None:
+        if self.gateway.webpush is not None:
+            await self.gateway.webpush.stop()
         await self.gateway.http.remote_instances.close()
         server_task = self._server_task
         if (

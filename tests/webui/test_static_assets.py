@@ -70,3 +70,14 @@ def test_spa_fallback_uses_precompressed_index_without_long_term_cache(tmp_path)
     assert response.headers["Content-Encoding"] == "gzip"
     assert response.headers["Cache-Control"] == "no-cache"
     assert gzip.decompress(response.body) == source
+
+
+def test_service_worker_revalidates_on_update(tmp_path) -> None:
+    (tmp_path / "sw.js").write_text("// worker")
+    handler = _handler(tmp_path)
+    response = handler._serve_static("/sw.js")
+    assert response is not None
+    assert response.headers["Cache-Control"] == "no-cache"
+    unchanged = handler._serve_static("/sw.js", if_none_match=response.headers["ETag"])
+    assert unchanged is not None and unchanged.status_code == 304
+    assert unchanged.headers["Cache-Control"] == "no-cache"

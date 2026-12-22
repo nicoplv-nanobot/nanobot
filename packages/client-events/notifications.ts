@@ -49,6 +49,50 @@ export type NotificationEvent =
       reason?: CompactionReason
     }
 
+export interface NotificationOffer {
+  event: "notification_offer"
+  notice_id: string
+  chat_id: string
+  url: string
+  title: string
+  body: string
+  expires_at_ms: number
+  ttl_ms?: number
+  has_preview?: boolean
+  mode: "in_app" | "browser"
+}
+
+export interface NotificationPresence {
+  device_id: string
+  browser: boolean
+  legacy_automatic: boolean
+  previews: boolean
+  locale: string
+  visible: boolean
+  focused: boolean
+  chat_id: string | null
+}
+
+export type NotificationAckStatus = "submitted" | "in_app" | "handled" | "failed"
+export interface NotificationAck {
+  device_id: string
+  notice_id: string
+  status: NotificationAckStatus
+}
+
+export function decodeNotificationOffer(value: unknown): NotificationOffer | null {
+  if (!isRecord(value) || value.event !== "notification_offer"
+    || typeof value.notice_id !== "string" || !value.notice_id || value.notice_id.length > 2048
+    || typeof value.chat_id !== "string" || !value.chat_id
+    || typeof value.url !== "string"
+    || typeof value.title !== "string" || typeof value.body !== "string"
+    || typeof value.expires_at_ms !== "number" || !Number.isFinite(value.expires_at_ms)
+    || (value.ttl_ms !== undefined && (typeof value.ttl_ms !== "number" || !Number.isFinite(value.ttl_ms)))
+    || !optional(value.has_preview, "boolean")
+    || (value.mode !== "in_app" && value.mode !== "browser")) return null
+  return value as unknown as NotificationOffer
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value)
 }

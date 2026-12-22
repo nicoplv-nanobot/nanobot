@@ -858,7 +858,16 @@
       "temperatureHint": "Tillåtet intervall: {{min}} till {{max}}."
     },
     "notifications": {
+      "when": "När ska aviseringar skickas",
+      "delivery": "Leverans på den här enheten",
+      "preferences": "Inställningar",
+      "automatic": "Automatiska uppgiftsaviseringar",
+      "automaticHelp": "Aviserar när en uppgift blir klar, misslyckas eller behöver svar. När det är av skickas bara aviseringar som du har bett om.",
+      "legacyAutomatic": "Bara i webbläsaren",
+      "legacyAutomaticHelp": "Din gamla inställning aviserar bara när webbgränssnittet är öppet. Slå av och på inställningen igen för att tillåta automatiska bakgrundsaviseringar.",
+      "policyFailed": "Det gick inte att läsa in eller spara inställningen för automatiska aviseringar.",
       "scope": "Den här webbläsaren",
+      "browser": "Webbläsare",
       "revoked": "Behörigheten för aviseringar har återkallats. Aviseringar är nu avstängda. Tillåt aviseringar i webbläsarens webbplatsinställningar och slå sedan på dem här.",
       "retry": "Kontrollera igen",
       "test": "Testavisering",
@@ -873,7 +882,21 @@
       "submitted": "Skickat till webbläsaren. Om inget visas, kontrollera systemaviseringar och Stör ej.",
       "completed": "Uppgiften är klar. Klicka för att se resultatet.",
       "failed": "Uppgiften misslyckades. Klicka för detaljer.",
-      "interrupted": "Uppgiften kräver din uppmärksamhet. Klicka för att fortsätta."
+      "interrupted": "Uppgiften kräver din uppmärksamhet. Klicka för att fortsätta.",
+      "webpush": {
+        "section": "Web Push",
+        "testAccepted": "Pushtjänsten tog emot testet. Det bekräftar inte att notisen visades på den här enheten.",
+        "requestFailed": "Web Push-begäran misslyckades. Kontrollera enhetens registrering och försök igen.",
+        "title": "Bakgrundsaviseringar",
+        "help": "Ta emot aviseringar när webbgränssnittet inte kan skicka dem, även när det är stängt.",
+        "enable": "Aktivera Web Push",
+        "disable": "Inaktivera Web Push",
+        "previews": "Visa push-förhandsgranskning",
+        "previewsHelp": "Visa kort resultat eller fråga. Av skickar ett generiskt meddelande.",
+        "test": "Skicka test",
+        "unsupported": "Den här webbläsaren stöder ännu inte Web Push. Prova Chrome.",
+        "enrolled": "Den här enheten är registrerad."
+      }
     },
     "appearance": {
       "background": "Bakgrund",
@@ -939,8 +962,8 @@
       "codeWrap": "Radbrytning i kod",
       "brandLogos": "Varumärkeslogotyper",
       "browserNotifications": "Webbläsaraviseringar",
-      "notificationReplyPreview": "Visa förhandsvisning av svar",
-      "notificationSound": "Ljud vid slutförande",
+      "notificationReplyPreview": "Visa förhandsvisningar i aviseringar",
+      "notificationSound": "Aviseringsljud",
       "maxResults": "Resultatgräns",
       "timeout": "Tidsgräns för sökning",
       "jinaReader": "Jina Reader",
@@ -972,9 +995,9 @@
     },
     "help": {
       "codeWrap": "Radbryt långa kodrader för enklare läsning.",
-      "browserNotifications": "Få statusaviseringar för uppgifter medan den här sidan ligger i bakgrunden.",
-      "notificationReplyPreview": "Svarstext kan visas på din låsskärm.",
-      "notificationSound": "Spela upp en ljudsignal när ett svar är klart, även i bakgrunden.",
+      "browserNotifications": "Skickar aviseringar via webbgränssnittet medan det är öppet.",
+      "notificationReplyPreview": "Visar svarstext i aviseringar, även på låsskärmen.",
+      "notificationSound": "Spelar upp ett ljud för aviseringar som skickas från webbgränssnittet.",
       "jinaReader": "Föredra Jina Reader för sidläsning.\n\nAnvänd Jina Reader för att läsa webbsidor när det är tillgängligt.",
       "imageProviderStatus": "Använder autentiseringsuppgifter som sparats under Leverantörer.",
       "localServiceAccess": "Skalkommandon med full åtkomst kan nå lokala tjänster.\n\nTillåt skalkommandon med full åtkomst att nå tjänster på localhost.",
