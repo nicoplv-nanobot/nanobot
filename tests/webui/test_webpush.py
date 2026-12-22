@@ -115,3 +115,35 @@ async def _run_410_flow():
 
 def test_expired_subscription_removed_on_410():
     asyncio.run(_run_410_flow())
+def test_default_sender_loads_pem_key(tmp_path, monkeypatch):
+    """Regression: _default_sender must accept the stored PEM key.
+
+    Vapid01.from_string() takes a base64url DER/raw key and has no utf8
+    parameter; passing the PEM raised TypeError on every send, so no push
+    ever left the gateway. from_pem() is the matching constructor.
+    """
+    import pywebpush
+
+    captured = {}
+
+    class FakeResponse:
+        status_code = 201
+
+    def fake_webpush(**kwargs):
+        captured.update(kwargs)
+        return FakeResponse()
+
+    monkeypatch.setattr(pywebpush, "webpush", fake_webpush)
+    svc = WebPushService(tmp_path / "webui")
+    svc.subscribe(endpoint="https://push.example/1", keys={"p256dh": "k", "auth": "a"}, device_id="phone")
+
+    async def _run():
+        svc.start()
+        await svc.notify_now("chat-1", title="T", body="B")
+        await asyncio.sleep(0.2)
+        await svc.stop()
+
+    asyncio.run(_run())
+    assert captured["vapid"].subject == "mailto:nanobot@localhost"
+    assert captured["vapid_claims"]["sub"] == "mailto:nanobot@localhost"
+

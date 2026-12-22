@@ -75,7 +75,7 @@ class Watch:
 def _default_sender(subscription_info: dict[str, Any], payload: str, private_key_pem: str, claims: dict[str, str]) -> int:
     from pywebpush import Vapid01, WebPushException, webpush  # type: ignore[import-not-found]
 
-    vapid = Vapid01.from_string(private_key_pem, utf8=True)
+    vapid = Vapid01.from_pem(private_key_pem.encode())
     vapid.subject = claims["sub"]
     try:
         response = webpush(
@@ -383,5 +383,5 @@ class WebPushService:
         if not subs:
             return False
         self._enqueue({"title": "nanobot", "body": "Test notification.",
-                       "generic_body": "Test notification.", "url": "/#/chat/", "key": "webpush:test"})
+                       "generic_body": "Test notification.", "url": "/#/settings?section=notifications", "key": "webpush:test"})
         return True
