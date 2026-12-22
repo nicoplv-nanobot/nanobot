@@ -2851,8 +2851,7 @@
     "progress": "{{current}} מתוך {{total}}",
     "waiting": "ממתין לתשובתך",
     "recommended": "מומלץ",
-    "somethingElse": "תשובה אחרת",
-    "customPlaceholder": "כתבו את התשובה שלכם",
+    "customPlaceholder": "כתבו תשובה מותאמת אישית...",
     "customLabel": "התשובה שלכם",
     "back": "חזרה",
     "next": "הבא",
@@ -2861,13 +2860,9 @@
     "dismissConfirm": "למחוק את התשובות שכבר מולאו ולדלג על השאלה הזו?",
     "dismissConfirmAction": "לדלג בכל זאת",
     "keepAnswering": "להמשיך לענות",
-    "expiresIn": "פג תוקף בעוד {{time}}",
-    "durationMinutes": "{{count}} דקות",
-    "durationSeconds": "{{count}} שניות",
     "answerRequired": "בחרו תשובה או כתבו אחת תחילה.",
     "sendFailed": "לא ניתן היה לשלוח את התשובות. בדקו את החיבור ונסו שוב.",
     "dismissFailed": "לא ניתן היה לדלג על השאלה. נסו שוב.",
-    "panelLabel": "שאלות העוזר",
-    "details": "פרטים"
+    "panelLabel": "שאלות העוזר"
   }
 }

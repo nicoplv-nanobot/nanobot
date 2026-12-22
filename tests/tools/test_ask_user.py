@@ -78,7 +78,7 @@ async def _respond(broker, prompt_id, **overrides):
 
 @pytest.fixture
 def broker():
-    return UserQuestionBroker(timeout_s=60.0)
+    return UserQuestionBroker()
 
 
 # ---------------------------------------------------------------- validation
@@ -198,12 +198,16 @@ async def test_broker_invalid_answers_keep_pending(broker):
     await broker.cancel(pending.prompt_id)
 
 
-async def test_broker_timeout_resolves_timed_out():
-    broker = UserQuestionBroker(timeout_s=0.05)
+async def test_broker_prompt_has_no_timeout():
+    broker = UserQuestionBroker()
     pending, _ = await _open(broker)
+    await asyncio.sleep(0.05)
+    # No deadline: the prompt stays open until answered or dismissed.
+    assert broker.pending_for(pending.prompt_id) is not None
+    assert broker.snapshot_for(SESSION_KEY, GENERATION) is not None
+    assert (await _respond(broker, pending.prompt_id)).kind == "accepted"
     outcome = await asyncio.wait_for(asyncio.shield(pending.future), 2)
-    assert outcome == {"status": "timed_out"}
-    assert broker.pending_for(pending.prompt_id) is None
+    assert outcome["status"] == "answered"
 
 
 async def test_broker_open_and_close_listeners(broker):
@@ -218,7 +222,7 @@ async def test_broker_open_and_close_listeners(broker):
 
 
 async def test_broker_delivery_check():
-    broker = UserQuestionBroker(timeout_s=60.0)
+    broker = UserQuestionBroker()
     assert broker.has_delivery(CHAT_ID) is False
     broker.set_delivery_check(lambda chat_id: chat_id == CHAT_ID)
     assert broker.has_delivery(CHAT_ID) is True
@@ -248,7 +252,7 @@ def _request_context(**overrides):
 
 
 async def test_tool_returns_normalized_answers():
-    broker = UserQuestionBroker(timeout_s=60.0)
+    broker = UserQuestionBroker()
     tool = _make_tool(broker)
     with request_context(_request_context()):
         task = asyncio.create_task(tool.execute(questions=GOOD_REQUEST["questions"]))
@@ -265,7 +269,7 @@ async def test_tool_returns_normalized_answers():
 
 
 async def test_tool_rejects_without_opt_in():
-    broker = UserQuestionBroker(timeout_s=60.0)
+    broker = UserQuestionBroker()
     tool = _make_tool(broker)
     with request_context(_request_context(metadata={})):
         result = await tool.execute(questions=GOOD_REQUEST["questions"])
@@ -274,7 +278,7 @@ async def test_tool_rejects_without_opt_in():
 
 
 async def test_tool_rejects_without_context_or_broker():
-    broker = UserQuestionBroker(timeout_s=60.0)
+    broker = UserQuestionBroker()
     tool = _make_tool(broker)
     result = await tool.execute(questions=GOOD_REQUEST["questions"])
     assert isinstance(result, ToolResult) and result.is_error
@@ -286,7 +290,7 @@ async def test_tool_rejects_without_context_or_broker():
 
 
 async def test_tool_rejects_without_delivery():
-    broker = UserQuestionBroker(timeout_s=60.0)
+    broker = UserQuestionBroker()
     tool = _make_tool(broker, delivery=False)
     with request_context(_request_context()):
         result = await tool.execute(questions=GOOD_REQUEST["questions"])
@@ -295,7 +299,7 @@ async def test_tool_rejects_without_delivery():
 
 
 async def test_tool_invalid_request_returns_error():
-    broker = UserQuestionBroker(timeout_s=60.0)
+    broker = UserQuestionBroker()
     tool = _make_tool(broker)
     with request_context(_request_context()):
         result = await tool.execute(questions=[])
@@ -304,7 +308,7 @@ async def test_tool_invalid_request_returns_error():
 
 
 async def test_tool_cancellation_cancels_broker_prompt():
-    broker = UserQuestionBroker(timeout_s=60.0)
+    broker = UserQuestionBroker()
     tool = _make_tool(broker)
     with request_context(_request_context()):
         task = asyncio.create_task(tool.execute(questions=GOOD_REQUEST["questions"]))
@@ -316,13 +320,20 @@ async def test_tool_cancellation_cancels_broker_prompt():
     assert broker.snapshot_for(SESSION_KEY, GENERATION) is None
 
 
-async def test_tool_timeout_returns_timed_out_json():
-    broker = UserQuestionBroker(timeout_s=0.05)
+async def test_tool_waits_until_answered_without_timeout():
+    broker = UserQuestionBroker()
     tool = _make_tool(broker)
     with request_context(_request_context()):
-        payload = await asyncio.wait_for(
-            tool.execute(questions=GOOD_REQUEST["questions"]), 2)
-    assert json.loads(payload) == {"status": "timed_out"}
+        task = asyncio.create_task(tool.execute(questions=GOOD_REQUEST["questions"]))
+        await asyncio.sleep(0.03)
+        assert not task.done()
+        snapshot = broker.snapshot_for(SESSION_KEY, GENERATION)
+        assert snapshot is not None
+        assert "expires_at_ms" not in snapshot
+        result = await _respond(broker, snapshot["prompt_id"])
+        assert result.kind == "accepted"
+        payload = await asyncio.wait_for(task, 2)
+    assert json.loads(payload)["status"] == "answered"
 
 
 def test_tool_metadata_exclusive():

@@ -2861,8 +2861,7 @@
     "progress": "{{current}} из {{total}}",
     "waiting": "Ожидание вашего ответа",
     "recommended": "Рекомендуется",
-    "somethingElse": "Другой ответ",
-    "customPlaceholder": "Введите свой ответ",
+    "customPlaceholder": "Введите свой ответ...",
     "customLabel": "Ваш ответ",
     "back": "Назад",
     "next": "Далее",
@@ -2871,13 +2870,9 @@
     "dismissConfirm": "Сбросить введённые ответы и пропустить этот вопрос?",
     "dismissConfirmAction": "Пропустить всё равно",
     "keepAnswering": "Продолжить отвечать",
-    "expiresIn": "Истекает через {{time}}",
-    "durationMinutes": "{{count}} мин",
-    "durationSeconds": "{{count}} с",
     "answerRequired": "Сначала выберите ответ или введите его.",
     "sendFailed": "Не удалось отправить ответы. Проверьте соединение и повторите попытку.",
     "dismissFailed": "Не удалось пропустить вопрос. Повторите попытку.",
-    "panelLabel": "Вопросы ассистента",
-    "details": "Подробнее"
+    "panelLabel": "Вопросы ассистента"
   }
 }

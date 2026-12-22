@@ -52,7 +52,7 @@ def _questions():
 
 @pytest.fixture
 def delivery():
-    broker = UserQuestionBroker(timeout_s=60.0)
+    broker = UserQuestionBroker()
     transport = FakeTransport()
     authed, second = FakeConnection("authed"), FakeConnection("second")
     auth = {authed, second}

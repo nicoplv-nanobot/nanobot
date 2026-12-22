@@ -2841,8 +2841,7 @@
     "progress": "{{current}} dari {{total}}",
     "waiting": "Menunggu jawaban Anda",
     "recommended": "Direkomendasikan",
-    "somethingElse": "Jawaban lain",
-    "customPlaceholder": "Ketik jawaban Anda",
+    "customPlaceholder": "Ketik jawaban kustom...",
     "customLabel": "Jawaban Anda",
     "back": "Kembali",
     "next": "Berikutnya",
@@ -2851,13 +2850,9 @@
     "dismissConfirm": "Buang jawaban yang sudah diisi dan lewati pertanyaan ini?",
     "dismissConfirmAction": "Lewati tetap",
     "keepAnswering": "Lanjut menjawab",
-    "expiresIn": "Berakhir dalam {{time}}",
-    "durationMinutes": "{{count}} mnt",
-    "durationSeconds": "{{count}} dtk",
     "answerRequired": "Pilih jawaban atau ketik jawaban terlebih dahulu.",
     "sendFailed": "Jawaban tidak dapat dikirim. Periksa koneksi dan coba lagi.",
     "dismissFailed": "Pertanyaan tidak dapat dilewati. Coba lagi.",
-    "panelLabel": "Pertanyaan asisten",
-    "details": "Detail"
+    "panelLabel": "Pertanyaan asisten"
   }
 }

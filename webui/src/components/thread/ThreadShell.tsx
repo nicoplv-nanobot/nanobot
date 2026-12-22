@@ -506,6 +506,10 @@ function ThreadShellContent({
         active={composerActive}
         onPromptClosed={() => setComposerFocusSignal((signal) => signal + 1)}
       />
+      {/* While a prompt is pending it owns the bottom of the stack, so the
+          composer is unmounted (its draft flushes to the draft store on
+          unmount) instead of shown frozen; the panel takes its place. */}
+      {!askUserActive && (
       <ThreadComposer
         key={`${form.id}:${restoreRevision}`}
         askUserActive={askUserActive}
@@ -573,6 +577,7 @@ function ThreadShellContent({
           focusRequest: composerFocusSignal,
         }}
       />
+      )}
     </ShakeBox>
   );
 

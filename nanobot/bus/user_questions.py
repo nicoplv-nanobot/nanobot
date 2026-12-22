@@ -1,7 +1,8 @@
 """Waiting-question broker for the ``ask_user`` tool.
 
-The broker owns the single live prompt per session generation, its
-deadline and the future the tool awaits. It knows nothing about
+The broker owns the single live prompt per session generation and the
+future the tool awaits. Prompts have no deadline: they stay open until
+the user submits or dismisses, or the turn is cancelled. It knows nothing about
 WebSockets or channels: delivery adapters register listeners and
 answer validation happens here so every adapter gets the same rules.
 """
@@ -19,7 +20,6 @@ from typing import Any
 
 from loguru import logger
 
-ASK_USER_TIMEOUT_S = 30 * 60.0
 MAX_QUESTIONS = 3
 MIN_OPTIONS = 2
 MAX_OPTIONS = 4
@@ -64,14 +64,12 @@ class PendingAskUser:
     generation: str
     chat_id: str
     questions: tuple[AskUserQuestion, ...]
-    expires_at_ms: int
-    deadline: float = field(compare=False, repr=False)
     future: asyncio.Future[dict[str, Any]] = field(compare=False, repr=False)
 
 
 @dataclass(frozen=True)
 class AskUserRespondResult:
-    kind: str  # "accepted" | "invalid" | "not_found" | "conflict" | "expired"
+    kind: str  # "accepted" | "invalid" | "not_found" | "conflict"
     outcome: str | None = None
     field_error: str | None = None
 
@@ -213,7 +211,6 @@ def _public_pending(pending: PendingAskUser) -> dict[str, Any]:
     return {
         "prompt_id": pending.prompt_id,
         "turn_id": pending.turn_id,
-        "expires_at_ms": pending.expires_at_ms,
         "questions": [
             {
                 "id": question.id,
@@ -237,15 +234,13 @@ def _public_pending(pending: PendingAskUser) -> dict[str, Any]:
 class UserQuestionBroker:
     """Gateway-scoped registry of live ``ask_user`` prompts."""
 
-    def __init__(self, *, timeout_s: float = ASK_USER_TIMEOUT_S) -> None:
-        self._timeout_s = timeout_s
+    def __init__(self) -> None:
         self._pending: dict[str, PendingAskUser] = {}
         self._by_session: dict[tuple[str, str], str] = {}
         self._receipts: dict[str, tuple[str, float]] = {}
         self._open_listeners: list[OpenListener] = []
         self._close_listeners: list[CloseListener] = []
         self._delivery_check: DeliveryCheck | None = None
-        self._timeout_tasks: set[asyncio.Task[None]] = set()
 
     def register_open_listener(self, listener: OpenListener) -> Callable[[], None]:
         self._open_listeners.append(listener)
@@ -293,13 +288,11 @@ class UserQuestionBroker:
         generation: str,
         turn_id: str,
         chat_id: str,
-        now: float | None = None,
     ) -> tuple[PendingAskUser | None, str | None]:
         if (session_key, generation) in self._by_session:
             return None, "A question is already waiting for this chat"
         if len(self._pending) >= MAX_PENDING_PROMPTS:
             return None, "Too many pending questions"
-        started = time.monotonic() if now is None else now
         loop = asyncio.get_running_loop()
         pending = PendingAskUser(
             prompt_id=uuid.uuid4().hex,
@@ -308,25 +301,13 @@ class UserQuestionBroker:
             generation=generation,
             chat_id=chat_id,
             questions=questions,
-            expires_at_ms=int((time.time() + self._timeout_s) * 1000),
-            deadline=loop.time() + self._timeout_s,
             future=loop.create_future(),
         )
         # Register before publishing so fast answers cannot be lost.
         self._pending[pending.prompt_id] = pending
         self._by_session[(session_key, generation)] = pending.prompt_id
-        task = loop.create_task(self._expire_after(pending))
-        self._timeout_tasks.add(task)
-        task.add_done_callback(self._timeout_tasks.discard)
         await self._notify_open(pending)
         return pending, None
-
-    async def _expire_after(self, pending: PendingAskUser) -> None:
-        try:
-            await asyncio.sleep(max(0.0, pending.deadline - asyncio.get_running_loop().time()))
-        except asyncio.CancelledError:
-            return
-        await self._close(pending, {"status": "timed_out"}, outcome="timed_out")
 
     async def respond(
         self,
@@ -351,9 +332,6 @@ class UserQuestionBroker:
             or pending.generation != generation
         ):
             return AskUserRespondResult(kind="not_found")
-        if asyncio.get_running_loop().time() >= pending.deadline:
-            await self._close(pending, {"status": "timed_out"}, outcome="timed_out")
-            return AskUserRespondResult(kind="expired")
         if action == "dismiss":
             if answers is not None:
                 return AskUserRespondResult(kind="invalid", field_error="dismiss takes no answers")
@@ -421,10 +399,6 @@ class UserQuestionBroker:
                 logger.exception("ask_user close listener failed")
 
     async def aclose(self) -> None:
-        for task in tuple(self._timeout_tasks):
-            task.cancel()
-        if self._timeout_tasks:
-            await asyncio.gather(*self._timeout_tasks, return_exceptions=True)
         for pending in tuple(self._pending.values()):
             if not pending.future.done():
                 pending.future.cancel()

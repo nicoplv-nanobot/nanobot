@@ -18,7 +18,6 @@ export interface AskUserQuestion {
 export interface AskUserPending {
   prompt_id: string;
   turn_id: string;
-  expires_at_ms: number;
   questions: AskUserQuestion[];
 }
 
@@ -27,7 +26,7 @@ export interface AskUserState {
   revision: number;
   pending: AskUserPending | null;
   closed_prompt_id?: string;
-  outcome?: "answered" | "dismissed" | "timed_out" | "cancelled";
+  outcome?: "answered" | "dismissed" | "cancelled";
 }
 
 export type AskUserAnswer =
@@ -94,7 +93,6 @@ function decodePending(raw: unknown): AskUserPending | null {
   if (!isRecord(raw)) return null;
   if (typeof raw.prompt_id !== "string" || !raw.prompt_id) return null;
   if (typeof raw.turn_id !== "string" || !raw.turn_id) return null;
-  if (typeof raw.expires_at_ms !== "number" || !Number.isFinite(raw.expires_at_ms)) return null;
   if (!Array.isArray(raw.questions) || raw.questions.length < 1 || raw.questions.length > MAX_QUESTIONS) return null;
   const questions: AskUserQuestion[] = [];
   const seen = new Set<string>();
@@ -104,10 +102,10 @@ function decodePending(raw: unknown): AskUserPending | null {
     seen.add(question.id);
     questions.push(question);
   }
-  return { prompt_id: raw.prompt_id, turn_id: raw.turn_id, expires_at_ms: raw.expires_at_ms, questions };
+  return { prompt_id: raw.prompt_id, turn_id: raw.turn_id, questions };
 }
 
-const OUTCOMES = new Set(["answered", "dismissed", "timed_out", "cancelled"]);
+const OUTCOMES = new Set(["answered", "dismissed", "cancelled"]);
 
 /** Decode an ``ask_user_state`` payload; returns null for anything malformed. */
 export function decodeAskUserState(raw: unknown): AskUserState | null {

@@ -11,7 +11,6 @@ import { AskUserStore } from "@/lib/ask-user-store";
 const PENDING: AskUserPending = {
   prompt_id: "prompt-1",
   turn_id: "turn-1",
-  expires_at_ms: Date.now() + 30 * 60_000,
   questions: [
     {
       id: "scope",
@@ -90,7 +89,7 @@ describe("validateAskUserAnswers", () => {
     ])).toMatchObject({ ok: false });
   });
 
-  it("accepts free text for an option question (the Something else row)", () => {
+  it("accepts free text for an option question", () => {
     expect(validateAskUserAnswers(PENDING, [
       { id: "scope", text: "Just the highlights." },
       { id: "audience", option_id: "o1" },

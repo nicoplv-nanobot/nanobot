@@ -10,6 +10,8 @@ test("answer flow steps through questions and submits ordered answers once", asy
   await expect(panel).toBeVisible();
   await expect(panel.getByRole("heading", { name: /Asking a question/ })).toBeVisible();
   await expect(panel.getByText("What should the release notes cover?")).toBeVisible();
+  await expect(panel.getByText("Keep the notes short and practical.")).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Details" })).toHaveCount(0);
 
   const next = panel.getByRole("button", { name: "Next" });
   await expect(next).toBeDisabled();
@@ -44,18 +46,19 @@ test("custom text box is always visible, focuses to select, and survives switchi
 
   const field = panel.getByLabel("Your answer");
   await expect(field).toBeVisible();
-  await expect(panel.getByLabel("Something else")).not.toBeChecked();
+  await expect(field).toHaveAttribute("placeholder", "Type a custom answer...");
+  await expect(panel.getByLabel("Type a custom answer...")).not.toBeChecked();
 
   await field.click();
-  await expect(panel.getByLabel("Something else")).toBeChecked();
+  await expect(panel.getByLabel("Type a custom answer...")).toBeChecked();
   await field.fill("Only the highlights.");
 
   await panel.getByLabel("All changes").check();
-  await expect(panel.getByLabel("Something else")).not.toBeChecked();
+  await expect(panel.getByLabel("Type a custom answer...")).not.toBeChecked();
   await expect(field).toHaveValue("Only the highlights.");
 
   await field.click();
-  await expect(panel.getByLabel("Something else")).toBeChecked();
+  await expect(panel.getByLabel("Type a custom answer...")).toBeChecked();
   await expect(field).toHaveValue("Only the highlights.");
 });
 

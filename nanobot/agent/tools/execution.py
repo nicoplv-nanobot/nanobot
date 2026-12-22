@@ -292,7 +292,7 @@ def _ask_user_detail(result: Any) -> str:
         answers = payload.get("answers")
         count = len(answers) if isinstance(answers, list) else 0
         return f"answered {count} question(s)"
-    if isinstance(status, str) and status in {"dismissed", "timed_out", "cancelled"}:
+    if isinstance(status, str) and status in {"dismissed", "cancelled"}:
         return status
     return "ask_user"
 

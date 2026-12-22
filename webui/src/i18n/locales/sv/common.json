@@ -2841,8 +2841,7 @@
     "progress": "{{current}} av {{total}}",
     "waiting": "Väntar på ditt svar",
     "recommended": "Rekommenderat",
-    "somethingElse": "Annat svar",
-    "customPlaceholder": "Skriv ditt svar",
+    "customPlaceholder": "Skriv ett eget svar...",
     "customLabel": "Ditt svar",
     "back": "Tillbaka",
     "next": "Nästa",
@@ -2851,13 +2850,9 @@
     "dismissConfirm": "Kasta dina svar och hoppa över den här frågan?",
     "dismissConfirmAction": "Hoppa över ändå",
     "keepAnswering": "Fortsätt svara",
-    "expiresIn": "Går ut om {{time}}",
-    "durationMinutes": "{{count}} minuter",
-    "durationSeconds": "{{count}} sekunder",
     "answerRequired": "Välj ett svar eller skriv ett först.",
     "sendFailed": "Kunde inte skicka dina svar. Kontrollera anslutningen och försök igen.",
     "dismissFailed": "Kunde inte hoppa över frågan. Försök igen.",
-    "panelLabel": "Assistentens frågor",
-    "details": "Detaljer"
+    "panelLabel": "Assistentens frågor"
   }
 }

@@ -24,7 +24,6 @@ export function AskUserFixture() {
       pending: {
         prompt_id: ASK_USER_PROMPT_ID,
         turn_id: ASK_USER_TURN_ID,
-        expires_at_ms: Date.now() + 30 * 60_000,
         questions: [
           {
             id: "scope",

@@ -2841,8 +2841,7 @@
     "progress": "{{current}} de {{total}}",
     "waiting": "Aguardando sua resposta",
     "recommended": "Recomendado",
-    "somethingElse": "Outra resposta",
-    "customPlaceholder": "Digite sua resposta",
+    "customPlaceholder": "Digite uma resposta personalizada...",
     "customLabel": "Sua resposta",
     "back": "Voltar",
     "next": "Próximo",
@@ -2851,13 +2850,9 @@
     "dismissConfirm": "Descartar suas respostas e pular esta pergunta?",
     "dismissConfirmAction": "Descartar mesmo assim",
     "keepAnswering": "Continuar respondendo",
-    "expiresIn": "Expira em {{time}}",
-    "durationMinutes": "{{count}} minutos",
-    "durationSeconds": "{{count}} segundos",
     "answerRequired": "Escolha uma resposta ou digite uma primeiro.",
     "sendFailed": "Não foi possível enviar suas respostas. Verifique a conexão e tente de novo.",
     "dismissFailed": "Não foi possível descartar a pergunta. Tente de novo.",
-    "panelLabel": "Perguntas do assistente",
-    "details": "Detalhes"
+    "panelLabel": "Perguntas do assistente"
   }
 }

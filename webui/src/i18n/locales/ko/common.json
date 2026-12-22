@@ -2841,8 +2841,7 @@
     "progress": "{{current}} / {{total}}",
     "waiting": "답변을 기다리는 중",
     "recommended": "추천",
-    "somethingElse": "기타 답변",
-    "customPlaceholder": "답변 입력",
+    "customPlaceholder": "맞춤 답변을 입력...",
     "customLabel": "답변",
     "back": "뒤로",
     "next": "다음",
@@ -2851,13 +2850,9 @@
     "dismissConfirm": "작성한 답변을 버리고 이 질문을 닫을까요?",
     "dismissConfirmAction": "그대로 닫기",
     "keepAnswering": "계속 답변하기",
-    "expiresIn": "{{time}} 후 만료",
-    "durationMinutes": "{{count}}분",
-    "durationSeconds": "{{count}}초",
     "answerRequired": "먼저 답을 선택하거나 입력하세요.",
     "sendFailed": "답변을 보내지 못했습니다. 연결을 확인하고 다시 시도하세요.",
     "dismissFailed": "질문을 닫지 못했습니다. 다시 시도하세요.",
-    "panelLabel": "어시스턴트의 질문",
-    "details": "자세히"
+    "panelLabel": "어시스턴트의 질문"
   }
 }

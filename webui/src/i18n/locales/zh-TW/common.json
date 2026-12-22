@@ -2841,8 +2841,7 @@
     "progress": "{{current}} / {{total}}",
     "waiting": "等待你的回答",
     "recommended": "推薦",
-    "somethingElse": "其他答案",
-    "customPlaceholder": "輸入你的回答",
+    "customPlaceholder": "輸入自訂答案...",
     "customLabel": "你的回答",
     "back": "返回",
     "next": "下一步",
@@ -2851,13 +2850,9 @@
     "dismissConfirm": "放棄已填的回答並忽略這個問題嗎？",
     "dismissConfirmAction": "仍然忽略",
     "keepAnswering": "繼續回答",
-    "expiresIn": "{{time}} 後到期",
-    "durationMinutes": "{{count}} 分鐘",
-    "durationSeconds": "{{count}} 秒",
     "answerRequired": "請先選擇或輸入一個回答。",
     "sendFailed": "回答傳送失敗，請檢查連線後重試。",
     "dismissFailed": "無法忽略這個問題，請重試。",
-    "panelLabel": "助手的問題",
-    "details": "詳情"
+    "panelLabel": "助手的問題"
   }
 }

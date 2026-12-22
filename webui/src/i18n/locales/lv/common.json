@@ -2851,8 +2851,7 @@
     "progress": "{{current}} no {{total}}",
     "waiting": "Gaida jūsu atbildi",
     "recommended": "Ieteikts",
-    "somethingElse": "Cita atbilde",
-    "customPlaceholder": "Ierakstiet savu atbildi",
+    "customPlaceholder": "Ierakstiet pielāgotu atbildi...",
     "customLabel": "Jūsu atbilde",
     "back": "Atpakaļ",
     "next": "Tālāk",
@@ -2861,13 +2860,9 @@
     "dismissConfirm": "Atmest ievadītās atbildes un izlaid šo jautājumu?",
     "dismissConfirmAction": "Izlaist tomēr",
     "keepAnswering": "Turpināt atbildēt",
-    "expiresIn": "Beidzas pēc {{time}}",
-    "durationMinutes": "{{count}} minūtes",
-    "durationSeconds": "{{count}} sekundes",
     "answerRequired": "Vispirms izvēlieties atbildi vai ierakstiet to.",
     "sendFailed": "Neizdevās nosūtīt atbildes. Pārbaudiet savienojumu un mēģiniet vēlreiz.",
     "dismissFailed": "Neizdevās izlaist jautājumu. Mēģiniet vēlreiz.",
-    "panelLabel": "Asistenta jautājumi",
-    "details": "Sīkāk"
+    "panelLabel": "Asistenta jautājumi"
   }
 }

@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 
-import { ArrowRight, ChevronLeft, Info } from "@/icons";
+import { ArrowRight, ChevronLeft } from "@/icons";
 import { Button } from "@/components/ui/button";
-import { DisclosureContent } from "@/components/ui/disclosure";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/toast";
 import { useClient } from "@/providers/ClientProvider";
@@ -23,16 +22,7 @@ function isAnswered(draft: AskUserSnapshot["draft"], question: AskUserQuestion):
   return "option_id" in answer ? true : answer.text.trim().length > 0;
 }
 
-function remainingLabel(t: (key: string, values?: Record<string, unknown>) => string, expiresAtMs: number, now: number): string | null {
-  const seconds = Math.floor((expiresAtMs - now) / 1000);
-  if (seconds <= 0) return null;
-  const time = seconds >= 60
-    ? t("askUser.durationMinutes", { count: Math.floor(seconds / 60) })
-    : t("askUser.durationSeconds", { count: seconds });
-  return t("askUser.expiresIn", { time });
-}
-
-/** Multi-step question card rendered in the composer stack above the composer. */
+/** Multi-step question card rendered at the bottom of the composer stack, in place of the composer while a prompt is pending. */
 export function AskUserPanel({
   chatId, active, onPromptClosed,
 }: {
@@ -49,8 +39,6 @@ export function AskUserPanel({
 
   const [step, setStep] = useState(0);
   const [confirmDismiss, setConfirmDismiss] = useState(false);
-  const [openDescriptionId, setOpenDescriptionId] = useState<string | null>(null);
-  const [now, setNow] = useState(() => Date.now());
   const headingId = useId();
   const lastPromptIdRef = useRef<string | null>(null);
   // Custom text kept in state (not in the draft answer) so switching to a
@@ -71,19 +59,12 @@ export function AskUserPanel({
       lastPromptIdRef.current = promptId;
       setStep(0);
       setConfirmDismiss(false);
-      setOpenDescriptionId(null);
       setCustomTexts({});
     } else if (!promptId && lastPromptIdRef.current) {
       lastPromptIdRef.current = null;
       if (active) onPromptClosed?.();
     }
   }, [promptId, active, onPromptClosed]);
-
-  useEffect(() => {
-    if (!pending) return;
-    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
-    return () => window.clearInterval(timer);
-  }, [pending]);
 
   useEffect(() => {
     if (!promptId || !active) return;
@@ -98,7 +79,6 @@ export function AskUserPanel({
   const currentAnswered = isAnswered(draft, question);
   const lastStep = step >= questions.length - 1;
   const busy = draft.submitting;
-  const expires = pending ? remainingLabel(t, pending.expires_at_ms, now) : null;
   const hasEdits = Object.keys(draft.answers).length > 0;
 
   const setAnswer = useCallback((answer: AskUserAnswer) => {
@@ -112,6 +92,7 @@ export function AskUserPanel({
 
   const customText = customTexts[question.id] ?? "";
   const customSelected = !!currentAnswer && "text" in currentAnswer;
+  const customTextRef = useRef<HTMLTextAreaElement | null>(null);
 
   const selectCustom = useCallback(() => {
     setAnswer({ id: question.id, text: customText });
@@ -177,10 +158,7 @@ export function AskUserPanel({
       return;
     }
     if (event.key === "Escape") {
-      if (openDescriptionId) {
-        event.preventDefault();
-        setOpenDescriptionId(null);
-      } else if (confirmDismiss) {
+      if (confirmDismiss) {
         event.preventDefault();
         setConfirmDismiss(false);
       } else {
@@ -218,110 +196,88 @@ export function AskUserPanel({
 
   const renderOptionRow = (option: AskUserQuestion["options"][number], index: number) => {
     const checked = currentAnswer && "option_id" in currentAnswer && currentAnswer.option_id === option.id;
-    const descriptionId = `${groupName}:${option.id}:desc`;
-    const descriptionOpen = openDescriptionId === descriptionId;
     const optionId = `${groupName}:${option.id}`;
+    // The whole row is the label, so clicking anywhere on it — label text,
+    // description, or padding — selects the option, matching the row hover.
     return (
-      <div
+      <label
         key={option.id}
+        htmlFor={optionId}
         className={cn(
-          "flex flex-col rounded-control px-3 py-2.5 text-start transition-colors duration-150 has-focus-visible:ring-1 has-focus-visible:ring-inset has-focus-visible:ring-ring motion-reduce:transition-none",
+          "flex cursor-pointer items-start gap-3 rounded-control px-3 py-2.5 text-start transition-colors duration-150 has-focus-visible:ring-1 has-focus-visible:ring-inset has-focus-visible:ring-ring motion-reduce:transition-none",
           checked ? "bg-foreground/[0.05]" : "hover:bg-foreground/[0.055]",
           busy && "cursor-not-allowed opacity-60",
         )}
       >
-        {/* Top line only: the info button is pinned to the right edge and
-            the label text gets the remaining width, so it wraps instead
-            of passing under the button. */}
-        <div className="flex items-start gap-3">
-          <label htmlFor={optionId} className="flex min-w-0 flex-1 cursor-pointer items-start gap-3 text-start">
-            <input
-              ref={index === 0 ? setFirstControl : undefined}
-              id={optionId}
-              type="radio"
-              name={groupName}
-              value={option.id}
-              checked={checked}
-              disabled={busy}
-              onChange={() => selectOption(option.id)}
-              className="mt-0.5 h-4 w-4 shrink-0 accent-foreground"
-            />
-            <span className="min-w-0 flex-1">
-              <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                <span aria-hidden className="shrink-0 text-xs tabular-nums text-muted-foreground">{index + 1}</span>
-                <span className="min-w-0 text-sm font-medium leading-snug [overflow-wrap:anywhere]">{option.label}</span>
-                {option.recommended ? (
-                  <span className="shrink-0 text-xs text-muted-foreground">{t("askUser.recommended")}</span>
-                ) : null}
-              </span>
-            </span>
-          </label>
+        <input
+          ref={index === 0 ? setFirstControl : undefined}
+          id={optionId}
+          type="radio"
+          name={groupName}
+          value={option.id}
+          checked={checked}
+          disabled={busy}
+          onChange={() => selectOption(option.id)}
+          className="mt-0.5 h-4 w-4 shrink-0 accent-foreground"
+        />
+        <span className="min-w-0 flex-1">
+          <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <span className="min-w-0 text-sm font-medium leading-snug [overflow-wrap:anywhere]">{option.label}</span>
+            {option.recommended ? (
+              <span className="shrink-0 text-xs text-muted-foreground">{t("askUser.recommended")}</span>
+            ) : null}
+          </span>
           {option.description ? (
-            <button
-              type="button"
-              aria-label={t("askUser.details")}
-              aria-expanded={descriptionOpen}
-              aria-controls={descriptionId}
-              disabled={busy}
-              className="ms-auto mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              onClick={(event) => {
-                event.preventDefault();
-                setOpenDescriptionId(descriptionOpen ? null : descriptionId);
-              }}
-            >
-              <Info className="h-4 w-4" aria-hidden />
-            </button>
+            <span className="block pt-1.5 text-sm leading-snug text-muted-foreground [overflow-wrap:anywhere]">
+              {option.description}
+            </span>
           ) : null}
-        </div>
-        {option.description ? (
-          <DisclosureContent id={descriptionId} open={descriptionOpen} className="min-w-0 ps-7 pt-1.5 text-sm leading-snug text-muted-foreground [overflow-wrap:anywhere]">
-            {option.description}
-          </DisclosureContent>
-        ) : null}
-      </div>
+        </span>
+      </label>
     );
   };
 
-  const renderCustomRow = () => {
-    const customIndex = question.options.length + 1;
-    return (
-      // Text box lives in the same row as its radio and is always visible:
-      // focusing it selects the custom answer, and switching to a preset
-      // option leaves `customText` untouched, so coming back restores both
-      // the text and the selection. Wraps below the label on narrow widths.
-      <div
-        className={cn(
-          "flex flex-wrap items-start gap-x-3 gap-y-2 rounded-control px-3 py-2.5 text-start transition-colors duration-150 has-focus-visible:ring-1 has-focus-visible:ring-inset has-focus-visible:ring-ring motion-reduce:transition-none",
-          customSelected ? "bg-foreground/[0.05]" : "hover:bg-foreground/[0.055]",
-          busy && "cursor-not-allowed opacity-60",
-        )}
-      >
-        <label className="flex shrink-0 cursor-pointer items-start gap-3 text-start">
-          <input
-            type="radio"
-            name={groupName}
-            value="__custom__"
-            checked={customSelected}
-            disabled={busy}
-            onChange={selectCustom}
-            className="mt-0.5 h-4 w-4 shrink-0 accent-foreground"
-          />
-          <span aria-hidden className="shrink-0 text-xs tabular-nums text-muted-foreground">{customIndex}</span>
-          <span className="text-sm font-medium leading-snug">{t("askUser.somethingElse")}</span>
-        </label>
-        <Textarea
-          value={customText}
-          onChange={(event) => updateCustomText(event.target.value)}
-          onFocus={focusCustomText}
-          disabled={busy}
-          rows={2}
-          placeholder={t("askUser.customPlaceholder")}
-          aria-label={t("askUser.customLabel")}
-          className="min-w-[10rem] flex-1"
-        />
-      </div>
-    );
-  };
+  const renderCustomRow = () => (
+    // Borderless text box beside its radio, styled like a preset answer:
+    // no background or outline of its own, only the row hover/selected
+    // tint and the radio. Focusing it selects the custom answer, and
+    // switching to a preset option leaves `customText` untouched, so
+    // coming back restores both the text and the selection.
+    <div
+      onClick={() => {
+        if (busy) return;
+        focusCustomText();
+        customTextRef.current?.focus({ preventScroll: true });
+      }}
+      className={cn(
+        "flex flex-wrap items-start gap-x-3 gap-y-2 rounded-control px-3 py-2.5 text-start transition-colors duration-150 has-focus-visible:ring-1 has-focus-visible:ring-inset has-focus-visible:ring-ring motion-reduce:transition-none",
+        customSelected ? "bg-foreground/[0.05]" : "hover:bg-foreground/[0.055]",
+        busy && "cursor-not-allowed opacity-60",
+      )}
+    >
+      <input
+        type="radio"
+        name={groupName}
+        value="__custom__"
+        checked={customSelected}
+        disabled={busy}
+        onChange={selectCustom}
+        aria-label={t("askUser.customPlaceholder")}
+        className="mt-1 h-4 w-4 shrink-0 accent-foreground"
+      />
+      <Textarea
+        ref={customTextRef}
+        value={customText}
+        onChange={(event) => updateCustomText(event.target.value)}
+        onFocus={focusCustomText}
+        disabled={busy}
+        rows={1}
+        placeholder={t("askUser.customPlaceholder")}
+        aria-label={t("askUser.customLabel")}
+        className="min-h-0 min-w-[10rem] flex-1 resize-none border-transparent bg-transparent px-0 py-1 text-sm font-medium leading-snug shadow-none placeholder:text-muted-foreground focus-visible:bg-transparent focus-visible:outline-none focus-visible:ring-0"
+      />
+    </div>
+  );
 
   const renderTextOnly = () => (
     <div>
@@ -341,6 +297,9 @@ export function AskUserPanel({
   const errorKey = draft.error;
 
   return (
+    // Bottom inset mirrors ThreadComposer's non-hero form (pb-0 sm:pb-1.5)
+    // so the panel's bottom edge sits exactly where the composer surface's
+    // does in the same dock; the dock's own padding-bottom applies to both.
     <section
       role="dialog"
       aria-modal="false"
@@ -348,7 +307,7 @@ export function AskUserPanel({
       aria-label={t("askUser.panelLabel")}
       data-testid="ask-user-panel"
       onKeyDown={handleKeyDown}
-      className="glass-control mx-auto mb-3 w-full max-w-[var(--composer-content-width,49.5rem)] rounded-panel p-4"
+      className="thread-composer-surface liquid-glass-surface mx-auto w-full max-w-[var(--composer-content-width,49.5rem)] rounded-panel border border-[var(--liquid-glass-edge)] p-4 sm:mb-1.5"
     >
       <p aria-live="polite" className="sr-only">{progressLabel}</p>
       <header className="mb-3 flex items-baseline justify-between gap-3">
@@ -356,10 +315,7 @@ export function AskUserPanel({
           {t("askUser.title")}
           {question.header ? <span className="ms-2 font-normal text-muted-foreground">{question.header}</span> : null}
         </h2>
-        <div className="flex shrink-0 items-baseline gap-3 text-xs text-muted-foreground">
-          {expires ? <span>{expires}</span> : null}
-          <span aria-hidden="true">{progressLabel}</span>
-        </div>
+        <span aria-hidden="true" className="shrink-0 text-xs text-muted-foreground">{progressLabel}</span>
       </header>
 
       <p className="mb-3 text-pretty text-[15px] leading-relaxed">{question.question}</p>

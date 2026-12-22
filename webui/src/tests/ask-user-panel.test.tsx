@@ -49,7 +49,6 @@ function pendingState(revision = 1): AskUserState {
     pending: {
       prompt_id: PROMPT_ID,
       turn_id: TURN_ID,
-      expires_at_ms: Date.now() + 30 * 60_000,
       questions: [
         {
           id: "scope",
@@ -119,6 +118,17 @@ describe("AskUserPanel", () => {
     view.unmount();
   });
 
+  it("keeps the same bottom inset as the composer surface", () => {
+    renderPanel();
+    seedPending();
+
+    const panel = screen.getByTestId("ask-user-panel");
+    // Mirrors ThreadComposer's non-hero form padding (pb-0 sm:pb-1.5), so
+    // the panel and composer bottoms align in the composer dock.
+    expect(panel.classList.contains("sm:mb-1.5")).toBe(true);
+    expect(panel.classList.contains("mb-3")).toBe(false);
+  });
+
   it("submits every answer once, in question order", async () => {
     const user = userEvent.setup();
     renderPanel();
@@ -142,17 +152,21 @@ describe("AskUserPanel", () => {
     );
   });
 
-  it("shows the custom text box with the Something else row, and focusing it selects it", async () => {
+  it("shows a borderless custom text box with the custom-answer placeholder, and focusing it selects it", async () => {
     const user = userEvent.setup();
     renderPanel();
     seedPending();
 
     const field = screen.getByLabelText("Your answer");
     expect(field).toBeInTheDocument();
-    expect(screen.getByLabelText(/Something else/)).not.toBeChecked();
+    expect(field).toHaveAttribute("placeholder", "Type a custom answer...");
+    expect(field.className).toContain("border-transparent");
+    expect(field.className).toContain("bg-transparent");
+    const customRadio = screen.getByLabelText("Type a custom answer...");
+    expect(customRadio).not.toBeChecked();
 
     await user.click(field);
-    expect(screen.getByLabelText(/Something else/)).toBeChecked();
+    expect(customRadio).toBeChecked();
     await user.type(field, "Just the highlights.");
     expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
   });
@@ -163,31 +177,51 @@ describe("AskUserPanel", () => {
     seedPending();
 
     const field = screen.getByLabelText("Your answer");
+    const customRadio = screen.getByLabelText("Type a custom answer...");
     await user.type(field, "Just the highlights.");
-    expect(screen.getByLabelText(/Something else/)).toBeChecked();
+    expect(customRadio).toBeChecked();
 
     await user.click(screen.getByLabelText(/All changes/));
-    expect(screen.getByLabelText(/Something else/)).not.toBeChecked();
+    expect(customRadio).not.toBeChecked();
     expect(field).toHaveValue("Just the highlights.");
     expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
 
     await user.click(field);
-    expect(screen.getByLabelText(/Something else/)).toBeChecked();
+    expect(customRadio).toBeChecked();
     expect(field).toHaveValue("Just the highlights.");
   });
 
-  it("toggles an option description from its details button", async () => {
+  it("shows option descriptions immediately, without a details button or numbers", async () => {
+    renderPanel();
+    seedPending();
+
+    expect(screen.queryByRole("button", { name: "Details" })).not.toBeInTheDocument();
+    expect(screen.getByText("Keep the notes short.")).toBeInTheDocument();
+    expect(screen.queryByText(/^1$/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^2$/)).not.toBeInTheDocument();
+  });
+
+  it("selects an option by clicking its description", async () => {
     const user = userEvent.setup();
     renderPanel();
     seedPending();
 
-    const details = screen.getByRole("button", { name: "Details" });
-    expect(details).toHaveAttribute("aria-expanded", "false");
-    await user.click(details);
-    expect(details).toHaveAttribute("aria-expanded", "true");
-    const description = document.getElementById(details.getAttribute("aria-controls")!)!;
-    expect(description).toHaveAttribute("data-state", "open");
-    expect(description).toHaveTextContent("Keep the notes short.");
+    await user.click(screen.getByText("Keep the notes short."));
+    expect(screen.getByLabelText(/User-facing changes/)).toBeChecked();
+    expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
+  });
+
+  it("selects the custom answer by clicking the custom row", async () => {
+    const user = userEvent.setup();
+    renderPanel();
+    seedPending();
+
+    const customRadio = screen.getByLabelText("Type a custom answer...");
+    const row = customRadio.closest("div");
+    expect(row).not.toBeNull();
+    await user.click(row as HTMLElement);
+    expect(customRadio).toBeChecked();
+    expect(document.activeElement).toBe(screen.getByLabelText("Your answer"));
   });
 
   it("selects an option with a digit key", async () => {
