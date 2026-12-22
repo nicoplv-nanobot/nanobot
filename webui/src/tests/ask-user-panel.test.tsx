@@ -142,16 +142,52 @@ describe("AskUserPanel", () => {
     );
   });
 
-  it("reveals a custom-text field for the Something else row", async () => {
+  it("shows the custom text box with the Something else row, and focusing it selects it", async () => {
     const user = userEvent.setup();
     renderPanel();
     seedPending();
 
-    await user.click(screen.getByLabelText(/Something else/));
     const field = screen.getByLabelText("Your answer");
     expect(field).toBeInTheDocument();
+    expect(screen.getByLabelText(/Something else/)).not.toBeChecked();
+
+    await user.click(field);
+    expect(screen.getByLabelText(/Something else/)).toBeChecked();
     await user.type(field, "Just the highlights.");
     expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
+  });
+
+  it("keeps the custom text when another option is chosen, and reselects it on refocus", async () => {
+    const user = userEvent.setup();
+    renderPanel();
+    seedPending();
+
+    const field = screen.getByLabelText("Your answer");
+    await user.type(field, "Just the highlights.");
+    expect(screen.getByLabelText(/Something else/)).toBeChecked();
+
+    await user.click(screen.getByLabelText(/All changes/));
+    expect(screen.getByLabelText(/Something else/)).not.toBeChecked();
+    expect(field).toHaveValue("Just the highlights.");
+    expect(screen.getByRole("button", { name: "Next" })).toBeEnabled();
+
+    await user.click(field);
+    expect(screen.getByLabelText(/Something else/)).toBeChecked();
+    expect(field).toHaveValue("Just the highlights.");
+  });
+
+  it("toggles an option description from its details button", async () => {
+    const user = userEvent.setup();
+    renderPanel();
+    seedPending();
+
+    const details = screen.getByRole("button", { name: "Details" });
+    expect(details).toHaveAttribute("aria-expanded", "false");
+    await user.click(details);
+    expect(details).toHaveAttribute("aria-expanded", "true");
+    const description = document.getElementById(details.getAttribute("aria-controls")!)!;
+    expect(description).toHaveAttribute("data-state", "open");
+    expect(description).toHaveTextContent("Keep the notes short.");
   });
 
   it("selects an option with a digit key", async () => {

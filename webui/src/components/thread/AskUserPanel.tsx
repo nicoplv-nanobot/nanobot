@@ -5,7 +5,6 @@ import { ArrowRight, ChevronLeft, Info } from "@/icons";
 import { Button } from "@/components/ui/button";
 import { DisclosureContent } from "@/components/ui/disclosure";
 import { Textarea } from "@/components/ui/textarea";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useToast } from "@/components/ui/toast";
 import { useClient } from "@/providers/ClientProvider";
 import { useAskUser } from "@/hooks/useAskUser";
@@ -54,7 +53,10 @@ export function AskUserPanel({
   const [now, setNow] = useState(() => Date.now());
   const headingId = useId();
   const lastPromptIdRef = useRef<string | null>(null);
-  const customTextRef = useRef(new Map<string, string>());
+  // Custom text kept in state (not in the draft answer) so switching to a
+  // preset option never erases what was typed; the draft only changes
+  // which answer is selected.
+  const [customTexts, setCustomTexts] = useState<Record<string, string>>({});
   const firstControlRef = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
   const setFirstControl = useCallback((node: HTMLInputElement | HTMLTextAreaElement | null) => {
     firstControlRef.current = node;
@@ -70,7 +72,7 @@ export function AskUserPanel({
       setStep(0);
       setConfirmDismiss(false);
       setOpenDescriptionId(null);
-      customTextRef.current.clear();
+      setCustomTexts({});
     } else if (!promptId && lastPromptIdRef.current) {
       lastPromptIdRef.current = null;
       if (active) onPromptClosed?.();
@@ -108,14 +110,21 @@ export function AskUserPanel({
     setAnswer({ id: question.id, option_id: optionId });
   }, [question.id, setAnswer]);
 
+  const customText = customTexts[question.id] ?? "";
+  const customSelected = !!currentAnswer && "text" in currentAnswer;
+
   const selectCustom = useCallback(() => {
-    setAnswer({ id: question.id, text: customTextRef.current.get(question.id) ?? "" });
-  }, [question.id, setAnswer]);
+    setAnswer({ id: question.id, text: customText });
+  }, [question.id, setAnswer, customText]);
 
   const updateCustomText = useCallback((value: string) => {
-    customTextRef.current.set(question.id, value);
+    setCustomTexts((previous) => ({ ...previous, [question.id]: value }));
     setAnswer({ id: question.id, text: value });
   }, [question.id, setAnswer]);
+
+  const focusCustomText = useCallback(() => {
+    if (!customSelected) selectCustom();
+  }, [customSelected, selectCustom]);
 
   const advance = useCallback(() => {
     if (!currentAnswered || busy) return;
@@ -216,60 +225,56 @@ export function AskUserPanel({
       <div
         key={option.id}
         className={cn(
-          "relative flex items-start gap-3 rounded-control border px-3 py-2.5 text-start transition-colors duration-150 motion-reduce:transition-none",
-          checked
-            ? "border-primary/60 bg-primary/[0.06] ring-1 ring-primary/40"
-            : "border-border/70 hover:border-border hover:bg-foreground/[0.03]",
+          "flex flex-col rounded-control px-3 py-2.5 text-start transition-colors duration-150 has-focus-visible:ring-1 has-focus-visible:ring-inset has-focus-visible:ring-ring motion-reduce:transition-none",
+          checked ? "bg-foreground/[0.05]" : "hover:bg-foreground/[0.055]",
           busy && "cursor-not-allowed opacity-60",
         )}
       >
-        <label htmlFor={optionId} className="flex min-w-0 flex-1 cursor-pointer items-start gap-3 text-start">
-          <input
-            ref={index === 0 ? setFirstControl : undefined}
-            id={optionId}
-            type="radio"
-            name={groupName}
-            value={option.id}
-            checked={checked}
-            disabled={busy}
-            onChange={() => selectOption(option.id)}
-            className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
-          />
-          <span className="min-w-0 flex-1">
-            <span className="flex items-baseline gap-2">
-              <span aria-hidden className="w-4 shrink-0 text-xs tabular-nums text-muted-foreground">{index + 1}</span>
-              <span className="text-sm font-medium leading-snug">{option.label}</span>
-              {option.recommended ? (
-                <span className="shrink-0 rounded-full bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium leading-none text-primary">
-                  {t("askUser.recommended")}
-                </span>
-              ) : null}
+        {/* Top line only: the info button is pinned to the right edge and
+            the label text gets the remaining width, so it wraps instead
+            of passing under the button. */}
+        <div className="flex items-start gap-3">
+          <label htmlFor={optionId} className="flex min-w-0 flex-1 cursor-pointer items-start gap-3 text-start">
+            <input
+              ref={index === 0 ? setFirstControl : undefined}
+              id={optionId}
+              type="radio"
+              name={groupName}
+              value={option.id}
+              checked={checked}
+              disabled={busy}
+              onChange={() => selectOption(option.id)}
+              className="mt-0.5 h-4 w-4 shrink-0 accent-foreground"
+            />
+            <span className="min-w-0 flex-1">
+              <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                <span aria-hidden className="shrink-0 text-xs tabular-nums text-muted-foreground">{index + 1}</span>
+                <span className="min-w-0 text-sm font-medium leading-snug [overflow-wrap:anywhere]">{option.label}</span>
+                {option.recommended ? (
+                  <span className="shrink-0 text-xs text-muted-foreground">{t("askUser.recommended")}</span>
+                ) : null}
+              </span>
             </span>
-          </span>
-        </label>
+          </label>
+          {option.description ? (
+            <button
+              type="button"
+              aria-label={t("askUser.details")}
+              aria-expanded={descriptionOpen}
+              aria-controls={descriptionId}
+              disabled={busy}
+              className="ms-auto mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              onClick={(event) => {
+                event.preventDefault();
+                setOpenDescriptionId(descriptionOpen ? null : descriptionId);
+              }}
+            >
+              <Info className="h-4 w-4" aria-hidden />
+            </button>
+          ) : null}
+        </div>
         {option.description ? (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                aria-label={t("askUser.details")}
-                aria-expanded={descriptionOpen}
-                aria-controls={descriptionId}
-                disabled={busy}
-                className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                onClick={(event) => {
-                  event.preventDefault();
-                  setOpenDescriptionId(descriptionOpen ? null : descriptionId);
-                }}
-              >
-                <Info className="h-4 w-4" aria-hidden />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent>{option.description}</TooltipContent>
-          </Tooltip>
-        ) : null}
-        {option.description ? (
-          <DisclosureContent id={descriptionId} open={descriptionOpen} className="basis-full px-3 pt-1.5 text-sm leading-snug text-muted-foreground">
+          <DisclosureContent id={descriptionId} open={descriptionOpen} className="min-w-0 ps-7 pt-1.5 text-sm leading-snug text-muted-foreground [overflow-wrap:anywhere]">
             {option.description}
           </DisclosureContent>
         ) : null}
@@ -278,19 +283,20 @@ export function AskUserPanel({
   };
 
   const renderCustomRow = () => {
-    const customSelected = !!currentAnswer && "text" in currentAnswer;
     const customIndex = question.options.length + 1;
     return (
-      <div className="relative">
-        <label
-          className={cn(
-            "flex cursor-pointer items-start gap-3 rounded-control border px-3 py-2.5 text-start transition-colors duration-150 motion-reduce:transition-none",
-            customSelected
-              ? "border-primary/60 bg-primary/[0.06] ring-1 ring-primary/40"
-              : "border-border/70 hover:border-border hover:bg-foreground/[0.03]",
-            busy && "cursor-not-allowed opacity-60",
-          )}
-        >
+      // Text box lives in the same row as its radio and is always visible:
+      // focusing it selects the custom answer, and switching to a preset
+      // option leaves `customText` untouched, so coming back restores both
+      // the text and the selection. Wraps below the label on narrow widths.
+      <div
+        className={cn(
+          "flex flex-wrap items-start gap-x-3 gap-y-2 rounded-control px-3 py-2.5 text-start transition-colors duration-150 has-focus-visible:ring-1 has-focus-visible:ring-inset has-focus-visible:ring-ring motion-reduce:transition-none",
+          customSelected ? "bg-foreground/[0.05]" : "hover:bg-foreground/[0.055]",
+          busy && "cursor-not-allowed opacity-60",
+        )}
+      >
+        <label className="flex shrink-0 cursor-pointer items-start gap-3 text-start">
           <input
             type="radio"
             name={groupName}
@@ -298,21 +304,21 @@ export function AskUserPanel({
             checked={customSelected}
             disabled={busy}
             onChange={selectCustom}
-            className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
+            className="mt-0.5 h-4 w-4 shrink-0 accent-foreground"
           />
-          <span aria-hidden className="w-4 shrink-0 text-xs tabular-nums text-muted-foreground">{customIndex}</span>
+          <span aria-hidden className="shrink-0 text-xs tabular-nums text-muted-foreground">{customIndex}</span>
           <span className="text-sm font-medium leading-snug">{t("askUser.somethingElse")}</span>
         </label>
-        {customSelected ? (
-          <Textarea
-            value={customTextRef.current.get(question.id) ?? (currentAnswer && "text" in currentAnswer ? currentAnswer.text : "")}
-            onChange={(event) => updateCustomText(event.target.value)}
-            disabled={busy}
-            placeholder={t("askUser.customPlaceholder")}
-            aria-label={t("askUser.customLabel")}
-            className="mt-2"
-          />
-        ) : null}
+        <Textarea
+          value={customText}
+          onChange={(event) => updateCustomText(event.target.value)}
+          onFocus={focusCustomText}
+          disabled={busy}
+          rows={2}
+          placeholder={t("askUser.customPlaceholder")}
+          aria-label={t("askUser.customLabel")}
+          className="min-w-[10rem] flex-1"
+        />
       </div>
     );
   };
@@ -323,7 +329,7 @@ export function AskUserPanel({
       <Textarea
         ref={setFirstControl}
         id={`${groupName}:text`}
-        value={currentAnswer && "text" in currentAnswer ? currentAnswer.text : ""}
+        value={customText}
         onChange={(event) => updateCustomText(event.target.value)}
         disabled={busy}
         placeholder={t("askUser.customPlaceholder")}
@@ -342,7 +348,7 @@ export function AskUserPanel({
       aria-label={t("askUser.panelLabel")}
       data-testid="ask-user-panel"
       onKeyDown={handleKeyDown}
-      className="mx-auto mb-3 w-full max-w-[var(--composer-content-width,49.5rem)] rounded-panel border border-border bg-background/90 p-4 shadow-sm"
+      className="glass-control mx-auto mb-3 w-full max-w-[var(--composer-content-width,49.5rem)] rounded-panel p-4"
     >
       <p aria-live="polite" className="sr-only">{progressLabel}</p>
       <header className="mb-3 flex items-baseline justify-between gap-3">
@@ -372,7 +378,7 @@ export function AskUserPanel({
       ) : null}
 
       {confirmDismiss ? (
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-control border border-destructive/30 bg-destructive/[0.04] px-3 py-2.5">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-control bg-destructive/[0.04] px-3 py-2.5">
           <p className="text-sm leading-snug">{t("askUser.dismissConfirm")}</p>
           <div className="flex gap-2">
             <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => setConfirmDismiss(false)}>

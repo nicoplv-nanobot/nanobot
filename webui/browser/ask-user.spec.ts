@@ -37,6 +37,28 @@ test("answer flow steps through questions and submits ordered answers once", asy
   ]);
 });
 
+test("custom text box is always visible, focuses to select, and survives switching options", async ({ page }) => {
+  await page.goto("/browser/fixture.html?case=ask-user");
+  const panel = page.getByTestId("ask-user-panel");
+  await expect(panel).toBeVisible();
+
+  const field = panel.getByLabel("Your answer");
+  await expect(field).toBeVisible();
+  await expect(panel.getByLabel("Something else")).not.toBeChecked();
+
+  await field.click();
+  await expect(panel.getByLabel("Something else")).toBeChecked();
+  await field.fill("Only the highlights.");
+
+  await panel.getByLabel("All changes").check();
+  await expect(panel.getByLabel("Something else")).not.toBeChecked();
+  await expect(field).toHaveValue("Only the highlights.");
+
+  await field.click();
+  await expect(panel.getByLabel("Something else")).toBeChecked();
+  await expect(field).toHaveValue("Only the highlights.");
+});
+
 test("dismissing with edits asks for confirmation, then dismisses without answers", async ({ page }) => {
   await page.goto("/browser/fixture.html?case=ask-user");
   const panel = page.getByTestId("ask-user-panel");
