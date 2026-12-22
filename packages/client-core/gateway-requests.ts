@@ -39,7 +39,7 @@ export class ChatCreationCancelledError extends Error {
   }
 }
 
-const connectionOnly = new Set(["gateway.stop", "attachment.inspect", "temporary_chat.file_preview"]);
+const connectionOnly = new Set(["gateway.stop", "attachment.inspect", "temporary_chat.file_preview", "ask_user.respond"]);
 const chatNames = { new_chat: "newChat", new_temporary_chat: "newTemporaryChat", fork_chat: "forkChat" };
 
 interface Pending {

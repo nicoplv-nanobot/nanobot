@@ -2835,5 +2835,29 @@
       "cancel": "キャンセル",
       "switchDirectory": "ディレクトリ切り替え"
     }
+  },
+  "askUser": {
+    "title": "質問",
+    "progress": "{{current}} / {{total}}",
+    "waiting": "回答をお待ちしています",
+    "recommended": "おすすめ",
+    "somethingElse": "その他の回答",
+    "customPlaceholder": "回答を入力",
+    "customLabel": "あなたの回答",
+    "back": "戻る",
+    "next": "次へ",
+    "submit": "送信",
+    "dismiss": "閉じる",
+    "dismissConfirm": "入力済みの回答を破棄してこの質問を閉じますか？",
+    "dismissConfirmAction": "閉じる",
+    "keepAnswering": "回答を続ける",
+    "expiresIn": "{{time}} で期限切れ",
+    "durationMinutes": "{{count}} 分",
+    "durationSeconds": "{{count}} 秒",
+    "answerRequired": "まず選択肢を選ぶか、回答を入力してください。",
+    "sendFailed": "回答を送信できませんでした。接続を確認して再試行してください。",
+    "dismissFailed": "質問を閉じられませんでした。もう一度お試しください。",
+    "panelLabel": "アシスタントの質問",
+    "details": "詳細"
   }
 }

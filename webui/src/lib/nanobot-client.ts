@@ -3,6 +3,8 @@ import { resolveInitialLocale } from "../i18n/config";
 import { uploadAttachments, uploadCapability, type AttachmentReference, type UploadCapability } from "../../../packages/client-events/attachments";
 import { DeliveryReceipts } from "../../../packages/client-events/delivery";
 import { decodeNotification } from "../../../packages/client-events/notifications";
+import { decodeAskUserState, type AskUserAnswer } from "../../../packages/client-events/ask-user";
+import { AskUserStore } from "./ask-user-store";
 import type {
   ActiveDialogueIntent,
   ActiveDialogueRow,
@@ -161,6 +163,7 @@ export interface NanobotClientOptions {
   onReauth?: (signal: AbortSignal) => Promise<string | null>;
   socketFactory?: (url: string) => WebSocket;
   maxBackoffMs?: number;
+  capabilities?: readonly string[];
 }
 
 function runObservation(event: InboundEvent): RunObservation | null {
@@ -249,6 +252,8 @@ export class NanobotClient {
   readonly sessionCatalog: ReturnType<typeof createSessionCatalog>;
   private readonly runs = new ClientRunLedger();
   readonly subagentTasks = createSubagentTaskStore(this);
+  readonly askUser = new AskUserStore();
+  private readonly askUserSupported: boolean;
   readonly runStore: Pick<ClientRunLedger, "subscribe" | "getSnapshot" | "subscribeActive" | "getActiveSnapshot"> = this.runs;
   readonly stops: ClientStops;
   private readonly outbox: GatewayOutbox;
@@ -261,6 +266,7 @@ export class NanobotClient {
   private readyChatId: string | null = null;
 
   constructor(options: NanobotClientOptions) {
+    this.askUserSupported = options.capabilities?.includes("webui.ask-user.v1") ?? false;
     this.maxFrameBytes = this.normalizeMaxFrameBytes(options.maxFrameBytes);
     this.socketFactory = options.socketFactory;
     this.currentUrl = options.url;
@@ -650,11 +656,28 @@ export class NanobotClient {
     }, timeoutMs);
   }
 
+  /** Submit or dismiss an ``ask_user`` prompt. Connection-only: never replayed. */
+  respondAskUser(
+    chatId: string,
+    turnId: string,
+    promptId: string,
+    action: "submit" | "dismiss",
+    answers?: AskUserAnswer[],
+  ): Promise<{ accepted: boolean; prompt_id: string; outcome: string }> {
+    return this.requestMutation("ask_user.respond", {
+      chat_id: chatId,
+      turn_id: turnId,
+      prompt_id: promptId,
+      action,
+      ...(answers ? { answers } : {}),
+    });
+  }
+
   attach(chatId: string, { includeStreams = false } = {}): void {
     if (this.temporaryChatIds.has(chatId)) return;
     this.knownChats.add(chatId);
     if (this.connection.writableSession) {
-      this.rawSend({ type: "attach", chat_id: chatId, ...(includeStreams ? { include_streams: true } : {}) });
+      this.rawSend({ type: "attach", chat_id: chatId, ...(includeStreams ? { include_streams: true } : {}), ...(this.askUserSupported ? { ask_user_v1: true } : {}) });
     }
   }
 
@@ -758,6 +781,7 @@ export class NanobotClient {
         ? { model_options: options.modelOptions } : {}),
       ...(options?.workspaceScope ? { workspace_scope: options.workspaceScope } : {}),
       ...(options?.turnId ? { turn_id: options.turnId } : {}),
+      ...(this.askUserSupported && !temporary && !options?.userShell ? { ask_user_v1: true } : {}),
       webui: true,
       ...(slash ? { locale: i18n.resolvedLanguage || resolveInitialLocale() } : {}),
     };
@@ -838,6 +862,7 @@ export class NanobotClient {
 
     if (parsed.event === "history_invalidated") {
       const chatId = parsed.chat_id;
+      this.askUser.clear();
       const key = this.sessionKeyForChat(chatId);
       if (key) {
         this.threadCache.delete(key);
@@ -933,7 +958,17 @@ export class NanobotClient {
       if (Array.isArray(live) && live.every((id) => typeof id === "string" && id.length > 0)) {
         this.applyRunEffects(this.runs.transition({ kind: "reattach", chatId: parsed.chat_id, liveTurnIds: live }));
       }
+      if ("ask_user_state" in parsed && parsed.ask_user_state) {
+        const state = decodeAskUserState(parsed.ask_user_state);
+        if (state && state.chat_id === parsed.chat_id) this.askUser.applyAttach(state);
+      }
       this.dispatch(parsed.chat_id, parsed);
+      return;
+    }
+
+    if (parsed.event === "ask_user_state") {
+      const state = decodeAskUserState(parsed);
+      if (state) this.askUser.applyLive(state);
       return;
     }
 

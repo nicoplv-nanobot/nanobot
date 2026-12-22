@@ -117,6 +117,7 @@ export function useLocalGateway(prefetchChat: () => void) {
         };
         const client: NanobotClient = new NanobotClient({
           url, reloadCache: reload,
+          capabilities: credentials.webuiCapabilities,
           maxFrameBytes: boot.limits?.transport.max_frame_bytes,
           onReauth: async (signal) => {
             try {

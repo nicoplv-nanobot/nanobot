@@ -2835,5 +2835,29 @@
       "cancel": "Annuler",
       "switchDirectory": "Changer de dossier"
     }
+  },
+  "askUser": {
+    "title": "Une question",
+    "progress": "{{current}} sur {{total}}",
+    "waiting": "En attente de votre réponse",
+    "recommended": "Recommandé",
+    "somethingElse": "Autre réponse",
+    "customPlaceholder": "Saisissez votre réponse",
+    "customLabel": "Votre réponse",
+    "back": "Retour",
+    "next": "Suivant",
+    "submit": "Envoyer",
+    "dismiss": "Ignorer",
+    "dismissConfirm": "Abandonner vos réponses et ignorer cette question ?",
+    "dismissConfirmAction": "Ignorer quand même",
+    "keepAnswering": "Continuer à répondre",
+    "expiresIn": "Expire dans {{time}}",
+    "durationMinutes": "{{count}} minutes",
+    "durationSeconds": "{{count}} secondes",
+    "answerRequired": "Choisissez une réponse ou saisissez-en une d'abord.",
+    "sendFailed": "Impossible d'envoyer vos réponses. Vérifiez votre connexion et réessayez.",
+    "dismissFailed": "Impossible d'ignorer la question. Réessayez.",
+    "panelLabel": "Questions de l'assistant",
+    "details": "Détails"
   }
 }

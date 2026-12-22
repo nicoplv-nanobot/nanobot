@@ -122,7 +122,7 @@ export function useThreadDraft(
 
   return {
     activeDraftStore, draftKey, persistDraft, quotedContext, setQuotedContext, quotedUnits,
-    handleQuoteSelection, composerFocusSignal, showThreadToastRef,
+    handleQuoteSelection, composerFocusSignal, setComposerFocusSignal, showThreadToastRef,
     restoreRevision: restoredDraft?.chatId === chatId ? restoredDraft.revision : 0,
     delivery: { activeDraftStore, draftKey, persistDraft, watchAttachmentDelivery, sendErrorToastRef },
   };
