@@ -137,10 +137,23 @@ class WebPushService:
         self._init_db()
 
     # -- keys ------------------------------------------------------------
+    @staticmethod
+    def _public_key_b64(public_key: Any) -> str:
+        # Uncompressed P-256 point: 0x04 prefix + X + Y (65 bytes). Without
+        # the prefix, PushManager.subscribe() rejects the key as invalid.
+        numbers = public_key.public_numbers()
+        return _b64url(b"\x04" + numbers.x.to_bytes(32, "big") + numbers.y.to_bytes(32, "big"))
+
     def _load_or_create_keys(self) -> tuple[str, str]:
         if self._keys_path.exists():
             data = json.loads(self._keys_path.read_text())
-            return str(data["private_pem"]), str(data["public_key"])
+            pem = str(data["private_pem"])
+            # Derive the public key from the private key rather than trusting
+            # the stored value (older files lack the 0x04 prefix).
+            from cryptography.hazmat.primitives import serialization
+
+            key = serialization.load_pem_private_key(pem.encode(), password=None)
+            return pem, self._public_key_b64(key.public_key())
         from cryptography.hazmat.primitives import serialization
         from cryptography.hazmat.primitives.asymmetric import ec
 
@@ -150,8 +163,7 @@ class WebPushService:
             serialization.PrivateFormat.PKCS8,
             serialization.NoEncryption(),
         ).decode()
-        public = _b64url(key.public_key().public_numbers().x.to_bytes(32, "big")
-                         + key.public_key().public_numbers().y.to_bytes(32, "big"))
+        public = self._public_key_b64(key.public_key())
         self._state_dir.mkdir(parents=True, exist_ok=True)
         self._keys_path.write_text(json.dumps({"private_pem": pem, "public_key": public}))
         os.chmod(self._keys_path, 0o600)

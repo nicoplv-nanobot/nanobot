@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 from pathlib import Path
 
@@ -21,6 +22,8 @@ def test_keys_persist_and_public_key_exposed(tmp_path):
     second = make_service(tmp_path, sent)
     assert first.public_key == second.public_key
     assert len(first.public_key) > 40
+    raw = base64.urlsafe_b64decode(first.public_key + "==")
+    assert len(raw) == 65 and raw[0] == 0x04  # uncompressed P-256 point
     assert (tmp_path / "webui" / "vapid.json").stat().st_mode & 0o777 == 0o600
 
 
