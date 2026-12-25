@@ -342,7 +342,11 @@
   "previewTabs": {
     "title": "Preview",
     "closeTab": "Close {{name}}",
-    "closeAll": "Close preview pane"
+    "closeAll": "Close all",
+    "emptyTitle": "Files",
+    "showSidePanel": "Show side panel",
+    "hideSidePanel": "Hide side panel",
+    "empty": "No open files"
   },
   "starPrompt": {
     "footerAction": "Star nanobot on GitHub",

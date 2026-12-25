@@ -342,7 +342,11 @@
   "previewTabs": {
     "title": "预览",
     "closeTab": "关闭 {{name}}",
-    "closeAll": "关闭预览栏"
+    "closeAll": "关闭全部",
+    "emptyTitle": "文件",
+    "showSidePanel": "显示侧边栏",
+    "hideSidePanel": "隐藏侧边栏",
+    "empty": "没有打开的文件"
   },
   "starPrompt": {
     "footerAction": "给 nanobot 点个 Star",

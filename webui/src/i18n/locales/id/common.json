@@ -342,7 +342,11 @@
   "previewTabs": {
     "title": "Pratinjau",
     "closeTab": "Tutup {{name}}",
-    "closeAll": "Tutup panel pratinjau"
+    "closeAll": "Tutup semua",
+    "emptyTitle": "File",
+    "showSidePanel": "Tampilkan panel samping",
+    "hideSidePanel": "Sembunyikan panel samping",
+    "empty": "Tidak ada file yang dibuka"
   },
   "starPrompt": {
     "footerAction": "Beri bintang untuk nanobot",

@@ -1,4 +1,4 @@
-import { useContext, useLayoutEffect, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Scrollbar } from "@/components/ui/scrollbar";
 import { createPortal } from "react-dom";
 import { BlurMorph } from "@/components/ui/motion-primitives";
@@ -11,6 +11,7 @@ import { MarkdownText } from "@/components/MarkdownText";
 import { ImageLightbox } from "@/components/ImageLightbox";
 import { fileKindForPath, splitFilePath } from "@/components/FileReferenceChip";
 import type { FilePreviewPayload } from "@/lib/types";
+import type { FilePreviewStore } from "@/hooks/useFilePreviewState";
 import { cn } from "@/lib/utils";
 
 export type FilePreviewPanelState =
@@ -18,7 +19,7 @@ export type FilePreviewPanelState =
   | { status: "error"; message?: string; routeMissing?: boolean }
   | { status: "ready"; payload: FilePreviewPayload };
 
-export function FilePreviewPanelView({ path, state, imageOpen, onImageOpenChange, onImageError, onOpenFilePreview, onRetry }: {
+export function FilePreviewPanelView({ path, state, imageOpen, onImageOpenChange, onImageError, onOpenFilePreview, onRetry, sessionKey, readerStore }: {
   path: string;
   state: FilePreviewPanelState;
   imageOpen: boolean;
@@ -26,14 +27,44 @@ export function FilePreviewPanelView({ path, state, imageOpen, onImageOpenChange
   onImageError: () => void;
   onOpenFilePreview?: (path: string) => void;
   onRetry?: () => void;
+  sessionKey?: string;
+  readerStore?: FilePreviewStore;
 }) {
   const { t } = useTranslation();
   const actionsHost = useContext(SidebarPanelActionsContext);
-  const [mode, setMode] = useState<"preview" | "source">("preview");
+  const [mode, setMode] = useState<"preview" | "source">(
+    () => sessionKey && readerStore ? readerStore.getReaderState(sessionKey, path)?.mode ?? "preview" : "preview",
+  );
   const scrollRef = useRef<HTMLDivElement>(null);
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
+  const modeRestoredRef = useRef(false);
+  const scrollRestoredRef = useRef(false);
+  const saveReaderState = (patch: { mode?: "preview" | "source"; scrollTop?: number }) => {
+    if (sessionKey && readerStore) readerStore.saveReaderState(sessionKey, path, patch);
+  };
   useLayoutEffect(() => {
+    if (!modeRestoredRef.current) {
+      // First mount: keep the restored scroll position instead of resetting.
+      modeRestoredRef.current = true;
+      return;
+    }
+    // An intentional mode switch starts at the top and persists as such.
     if (scrollRef.current) scrollRef.current.scrollTop = 0;
+    saveReaderState({ mode, scrollTop: 0 });
   }, [mode]);
+  useLayoutEffect(() => {
+    if (state.status !== "ready" || scrollRestoredRef.current || !sessionKey || !readerStore) return;
+    const saved = readerStore.getReaderState(sessionKey, path);
+    if (!saved) return;
+    scrollRestoredRef.current = true;
+    if (scrollRef.current) scrollRef.current.scrollTop = saved.scrollTop;
+  }, [state.status, sessionKey, path, readerStore]);
+  useEffect(() => () => {
+    // Persist the latest mode/scroll when the panel hides or unmounts.
+    if (scrollRef.current) saveReaderState({ mode: modeRef.current, scrollTop: scrollRef.current.scrollTop });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const previewKind = fileKindForPath(path);
   const markdown = state.status === "ready" && state.payload.kind !== "image"
     && state.payload.language === "markdown";
@@ -61,6 +92,7 @@ export function FilePreviewPanelView({ path, state, imageOpen, onImageOpenChange
           {markdown && (actionsHost ? createPortal(modeControl, actionsHost) : <div className="flex shrink-0 justify-end px-4 py-2">{modeControl}</div>)}
         <div className="relative flex min-h-0 flex-1 flex-col">
           <div ref={scrollRef} data-file-preview-scroll tabIndex={0}
+            onScroll={() => { if (scrollRef.current) saveReaderState({ scrollTop: scrollRef.current.scrollTop }); }}
             className="min-h-0 flex-1 overflow-auto outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60">
             <BlurMorph contentKey={contentKey} variant="block" className={cn("flex min-h-full flex-col", fillViewport && "h-full")}>
             {state.status === "loading" ? (

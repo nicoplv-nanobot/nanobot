@@ -342,7 +342,11 @@
   "previewTabs": {
     "title": "Vista previa",
     "closeTab": "Cerrar {{name}}",
-    "closeAll": "Cerrar panel de vista previa"
+    "closeAll": "Cerrar todo",
+    "emptyTitle": "Archivos",
+    "showSidePanel": "Mostrar panel lateral",
+    "hideSidePanel": "Ocultar panel lateral",
+    "empty": "No hay archivos abiertos"
   },
   "starPrompt": {
     "footerAction": "Dale una estrella a nanobot",

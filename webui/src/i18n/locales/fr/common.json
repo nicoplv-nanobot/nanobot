@@ -342,7 +342,11 @@
   "previewTabs": {
     "title": "Aperçu",
     "closeTab": "Fermer {{name}}",
-    "closeAll": "Fermer le panneau d’aperçu"
+    "closeAll": "Tout fermer",
+    "emptyTitle": "Fichiers",
+    "showSidePanel": "Afficher le panneau latéral",
+    "hideSidePanel": "Masquer le panneau latéral",
+    "empty": "Aucun fichier ouvert"
   },
   "starPrompt": {
     "footerAction": "Ajouter une étoile à nanobot",

@@ -397,10 +397,10 @@ describe("temporary chat navigation", () => {
     expect(screen.getByRole("tab", { name: "notes.txt" })).toHaveAttribute("aria-selected", "true");
     expect(screen.queryByText("Preview of second.txt")).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Close preview pane" }));
+    fireEvent.click(screen.getByRole("button", { name: "Hide side panel" }));
     await selectTopic("Second pane");
     await selectTopic(temporary ? "Show example files" : "Regular topic");
-    expect(screen.queryByTestId("file-preview-panel")).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByTestId("file-preview-panel")).not.toBeInTheDocument());
 
     if (temporary) {
       const requests = vi.mocked(fetch).mock.calls.map(([url]) => String(url));
@@ -476,9 +476,13 @@ describe("temporary chat navigation", () => {
     fireEvent.click(screen.getByRole("button", { name: "Close notes.txt" }));
     expect(document.body.style.cursor).toBe(cursor);
     expect(document.body.style.userSelect).toBe(userSelect);
-    await waitFor(() => expect(resizePanel).not.toBeInTheDocument());
+    // Closing the last tab keeps the panel open in the empty state.
+    expect(screen.getByTestId("preview-pane")).toBe(resizePanel);
+    expect(screen.getByText("No open files")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Hide side panel" }));
+    await waitFor(() => expect(screen.queryByTestId("preview-pane")).not.toBeInTheDocument());
     fireEvent.click(screen.getByRole("button", { name: "notes.txt" }));
-    expect(screen.getByTestId("preview-pane").style.getPropertyValue("--file-preview-width")).toBe("630px");
+    await waitFor(() => expect(screen.getByTestId("preview-pane").style.getPropertyValue("--file-preview-width")).toBe("630px"));
     resetScenario();
 
     const update = vi.spyOn(FilePreviewStore.prototype, "open");

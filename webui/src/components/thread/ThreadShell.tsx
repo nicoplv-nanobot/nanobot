@@ -48,6 +48,9 @@ import type {
 import type { ThreadMessageCache } from "@/lib/thread-message-cache";
 import { providerDisplayLabel } from "@/lib/provider-brand";
 import { lazyWithPreload } from "@/lib/lazy-with-preload";
+import { Button } from "@/components/ui/button";
+import { HoverHint } from "@/components/ui/tooltip";
+import { PanelRight } from "@/icons";
 import { cn } from "@/lib/utils";
 import { useClient } from "@/providers/ClientProvider";
 import { useThreadUsage } from "./useThreadUsage";
@@ -272,7 +275,7 @@ function ThreadShellContent({
   const {
     shellRef, setSidebarHost, contextSidebarHost, sidebarOpen,
     contextSidebarOpen, handleContextSidebarOpenChange, subagentDismissToken, handleSubagentSidebarOpenChange,
-    previewOpen, fileActions, openFilePreview, handleOpenFilePreview, submittedViewportTurn, setSubmittedViewportTurn,
+    previewOpen, previewVisible, panelId, toggleSidePanel, fileActions, openFilePreview, handleOpenFilePreview, submittedViewportTurn, setSubmittedViewportTurn,
   } = pane;
   const { composerMount, inlineComposerHost, setComposerSurface, alignSidebar } = useThreadPaneLayout({
     composerPortalTarget, composerActive, multiplePanes, sidebarOpen, contextSidebarHost,
@@ -607,8 +610,27 @@ function ThreadShellContent({
 
   const actionsPortaled = actionsPortalTarget !== undefined;
   const goalPortaled = goalPortalTarget !== undefined;
+  const sidePanelLabel = t(previewVisible ? "previewTabs.hideSidePanel" : "previewTabs.showSidePanel");
+  const sidePanelToggle = previewSessionKey ? (
+    <HoverHint content={sidePanelLabel} side="bottom">
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        data-testid="side-panel-toggle"
+        aria-label={sidePanelLabel}
+        aria-expanded={previewVisible}
+        {...(previewOpen ? { "aria-controls": panelId } : {})}
+        onClick={toggleSidePanel}
+        className="host-no-drag h-8 w-8 shrink-0 rounded-control text-muted-foreground hover:text-foreground"
+      >
+        <PanelRight className="h-4 w-4" aria-hidden />
+      </Button>
+    </HoverHint>
+  ) : null;
   const threadHeaderActions = (
     <ThreadHeaderActions
+      sidePanelAction={sidePanelToggle}
       sessionInfoAction={sessionInfoAction}
       promptNavigatorAction={promptNavigatorAction}
       actions={headerActions}
@@ -633,6 +655,7 @@ function ThreadShellContent({
       hideThemeButton={hideThemeButton}
       hideTitle={hideHeaderTitle}
       actions={actionsPortaled ? undefined : headerActions}
+      sidePanelAction={actionsPortaled ? undefined : sidePanelToggle}
       minimal={!session && !loading}
       promptNavigatorAction={actionsPortaled ? undefined : promptNavigatorAction}
       sessionInfoAction={actionsPortaled ? undefined : sessionInfoAction}

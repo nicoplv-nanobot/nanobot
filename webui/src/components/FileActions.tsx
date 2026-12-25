@@ -18,12 +18,14 @@ export { FileActionsProvider, useFilePreviewLoader };
 const itemClassName = `${floatingItemClassName} ${floatingItemFocusClassName} cursor-default data-[disabled]:pointer-events-none data-[disabled]:opacity-50`;
 
 export function FileActions({
-  path, children, metadata, className,
+  path, children, metadata, className, onCloseAll,
 }: {
   path: string;
   children: ReactNode;
   metadata?: FileReferenceMetadata;
   className?: string;
+  /** Preview-tab context only: also offer closing every open tab. */
+  onCloseAll?: () => void;
 }) {
   const context = useContext(FileActionsContext);
   const { t } = useTranslation();
@@ -133,6 +135,12 @@ export function FileActions({
             event.preventDefault();
             void copy(path);
           }}>{t("fileActions.copyReference")}</Menu.Item> : null}
+          {onCloseAll ? <Menu.Item className={itemClassName} onSelect={(event) => {
+            event.preventDefault();
+            onCloseAll();
+          }}>
+            {t("previewTabs.closeAll")}
+          </Menu.Item> : null}
           <AnimatedPresencePanel open={Boolean(status)}>
             {status ? (
               <div role="status" className="max-w-64 px-2.5 py-1.5 text-xs text-muted-foreground">

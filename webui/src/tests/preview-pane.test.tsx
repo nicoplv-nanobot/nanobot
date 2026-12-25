@@ -66,9 +66,9 @@ describe("preview tabs", () => {
     store.open("a", "index.html");
     store.open("a", "data.json");
     function View() {
-      const { state, selectTab, closeTab, close } = useFilePreviewState("a", store);
-      return state.activeId ? <PreviewPane tabs={state.tabs} activeId={state.activeId} width={544}
-        isClosing={false} onSelect={selectTab} onCloseTab={closeTab} onClose={close} onResizeStart={() => {}}>
+      const { state, selectTab, closeTab, closeAll } = useFilePreviewState("a", store);
+      return state.visible ? <PreviewPane tabs={state.tabs} activeId={state.activeId} width={544}
+        isClosing={false} onSelect={selectTab} onCloseTab={closeTab} onCloseAll={closeAll} onResizeStart={() => {}}>
         <p>{state.activeId}</p>
       </PreviewPane> : null;
     }
@@ -95,8 +95,89 @@ describe("preview tabs", () => {
     fireEvent.click(screen.getByRole("button", { name: "Close chart.png" }));
     expect(screen.getByRole("tab", { name: "data.json" })).toHaveAttribute("aria-selected", "true");
     expect(screen.queryByRole("button", { name: "Close preview pane" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Close all" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Close data.json" }));
-    expect(screen.queryByTestId("preview-pane")).not.toBeInTheDocument();
+    // Closing the last tab shows the empty state instead of hiding the panel.
+    expect(screen.getByTestId("preview-pane")).toBeInTheDocument();
+    expect(screen.getByText("No open files")).toBeInTheDocument();
+    expect(screen.queryByRole("tabpanel")).not.toBeInTheDocument();
+  });
+
+  it("starts hidden, can open empty, and hides without clearing tabs, selection, or width", () => {
+    const store = new FilePreviewStore();
+    expect(store.get("a")).toMatchObject({ visible: false, tabs: [], activeId: null, width: 544 });
+    store.show("a");
+    expect(store.get("a")).toMatchObject({ visible: true, tabs: [], activeId: null });
+    store.hide("a");
+    expect(store.get("a")).toMatchObject({ visible: false });
+
+    store.open("a", "one.md");
+    store.open("a", "two.md");
+    store.update("a", { width: 620 });
+    expect(store.get("a")).toMatchObject({ visible: true, activeId: "file:two.md" });
+    store.hide("a");
+    expect(store.get("a")).toMatchObject({
+      visible: false,
+      tabs: [{ id: "file:one.md", value: "one.md" }, { id: "file:two.md", value: "two.md" }],
+      activeId: "file:two.md",
+      width: 620,
+    });
+    // Reopening the already-selected tab still reveals the panel.
+    store.open("a", "two.md");
+    expect(store.get("a")).toMatchObject({ visible: true, activeId: "file:two.md", tabs: [{ id: "file:one.md", value: "one.md" }, { id: "file:two.md", value: "two.md" }] });
+    store.hide("a");
+    store.show("a");
+    expect(store.get("a")).toMatchObject({ visible: true, activeId: "file:two.md" });
+  });
+
+  it("keeps visibility on closeTab, clears only tabs on closeAll, and isolates sessions", () => {
+    const store = new FilePreviewStore();
+    store.open("a", "one.md");
+    store.open("a", "two.md");
+    store.update("a", { width: 620 });
+    store.closeTab("a", "file:two.md");
+    expect(store.get("a")).toMatchObject({
+      visible: true,
+      tabs: [{ id: "file:one.md", value: "one.md" }],
+      activeId: "file:one.md",
+      width: 620,
+    });
+    // Closing the last tab leaves an open, empty panel with its width intact.
+    store.closeTab("a", "file:one.md");
+    expect(store.get("a")).toMatchObject({ visible: true, tabs: [], activeId: null, width: 620 });
+
+    store.show("b");
+    store.open("b", "other.md");
+    expect(store.get("a")).toMatchObject({ visible: true, tabs: [] });
+    expect(store.get("b")).toMatchObject({ visible: true, tabs: [{ id: "file:other.md", value: "other.md" }] });
+    store.closeAll("b");
+    expect(store.get("b")).toMatchObject({ visible: true, tabs: [], activeId: null });
+    store.hide("b");
+    store.closeAll("a");
+    expect(store.get("a")).toMatchObject({ visible: true, tabs: [], activeId: null });
+    store.close("a");
+    expect(store.get("a")).toMatchObject({ visible: true, tabs: [], activeId: null });
+    expect(store.get("b")).toMatchObject({ visible: false, tabs: [], activeId: null });
+  });
+
+  it("renders an empty panel with a Files heading and no tablist when no tab is active", () => {
+    const { rerender } = render(
+      <PreviewPane tabs={[]} activeId={null} width={544} isClosing={false} onSelect={() => {}} onCloseTab={() => {}} onCloseAll={() => {}} onResizeStart={() => {}} />,
+    );
+    expect(screen.getByTestId("preview-pane")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Files" })).toBeInTheDocument();
+    expect(screen.getByText("No open files")).toBeInTheDocument();
+    expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
+    expect(screen.queryByRole("tabpanel")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Close all" })).not.toBeInTheDocument();
+
+    rerender(
+      <PreviewPane tabs={[{ id: "file:one.md", value: "one.md" }]} activeId="file:one.md" width={544} isClosing={false} onSelect={() => {}} onCloseTab={() => {}} onCloseAll={() => {}} onResizeStart={() => {}}>
+        <p>One</p>
+      </PreviewPane>,
+    );
+    expect(screen.getByRole("tabpanel")).toHaveTextContent("One");
+    expect(screen.queryByText("No open files")).not.toBeInTheDocument();
   });
 
   it("reveals the whole active tab including its close button after the tab strip resizes", () => {
@@ -111,7 +192,7 @@ describe("preview tabs", () => {
     try {
       const tab = { id: "file:chart.png", value: "chart.png" };
       const view = render(<PreviewPane tabs={[tab]} activeId={tab.id} width={544} isClosing={false}
-        onSelect={() => {}} onCloseTab={() => {}} onClose={() => {}} onResizeStart={() => {}}>
+        onSelect={() => {}} onCloseTab={() => {}} onCloseAll={() => {}} onResizeStart={() => {}}>
         <p>Preview</p>
       </PreviewPane>);
       const wholeTab = screen.getByRole("tab", { name: "chart.png" }).parentElement!;
@@ -128,17 +209,18 @@ describe("preview tabs", () => {
     }
   });
 
-  it("moves focus into narrow overlay previews and restores opener focus on close", () => {
+  it("moves focus into narrow overlay previews and shows the empty state on last tab close", () => {
     const originalInnerWidth = window.innerWidth;
     Object.defineProperty(window, "innerWidth", { value: 640, configurable: true });
     try {
       const store = new FilePreviewStore();
       function Harness() {
-        const { state, openFile, selectTab, closeTab, close } = useFilePreviewState("a", store);
+        const { state, openFile, selectTab, closeTab, closeAll, hidePreview } = useFilePreviewState("a", store);
         return (
           <div>
             <button type="button" onClick={() => openFile("notes.md")}>Open notes.md</button>
-            {state.activeId ? (
+            <button type="button" onClick={hidePreview}>Hide panel</button>
+            {state.visible ? (
               <PreviewPane
                 tabs={state.tabs}
                 activeId={state.activeId}
@@ -146,7 +228,7 @@ describe("preview tabs", () => {
                 isClosing={false}
                 onSelect={selectTab}
                 onCloseTab={closeTab}
-                onClose={close}
+                onCloseAll={closeAll}
                 onResizeStart={() => {}}
               >
                 <p>Preview body</p>
@@ -164,6 +246,10 @@ describe("preview tabs", () => {
       expect(screen.getByRole("tab", { name: "notes.md" })).toHaveFocus();
 
       fireEvent.click(screen.getByRole("button", { name: "Close notes.md" }));
+      expect(screen.getByTestId("preview-pane")).toBeInTheDocument();
+      expect(screen.getByText("No open files")).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole("button", { name: "Hide panel" }));
       expect(screen.queryByTestId("preview-pane")).not.toBeInTheDocument();
       expect(trigger).toHaveFocus();
     } finally {
@@ -190,7 +276,7 @@ describe("preview tabs", () => {
                 isClosing={phase === "closing"}
                 onSelect={() => {}}
                 onCloseTab={() => {}}
-                onClose={() => {}}
+                onCloseAll={() => {}}
                 onResizeStart={() => {}}
               >
                 <p>Report body</p>
@@ -233,7 +319,7 @@ describe("preview tabs", () => {
             isClosing={false}
             onSelect={() => {}}
             onCloseTab={() => {}}
-            onClose={() => {}}
+            onCloseAll={() => {}}
             panelRef={panelRef}
             onResizeStart={startResize}
           >

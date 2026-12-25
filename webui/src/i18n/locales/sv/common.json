@@ -342,7 +342,11 @@
   "previewTabs": {
     "title": "Förhandsvisning",
     "closeTab": "Stäng {{name}}",
-    "closeAll": "Stäng förhandsvisningspanelen"
+    "closeAll": "Stäng alla",
+    "emptyTitle": "Filer",
+    "showSidePanel": "Visa sidopanel",
+    "hideSidePanel": "Dölj sidopanel",
+    "empty": "Inga öppna filer"
   },
   "starPrompt": {
     "footerAction": "Stjärnmärk nanobot på GitHub",

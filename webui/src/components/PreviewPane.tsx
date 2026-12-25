@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, type MutableRefObject, type PointerEvent, type ReactNode, type Ref } from "react";
 import { SidebarPanel } from "@/components/ui/sidebar-panel";
-import { PanelRightClose, X } from "@/icons";
+import { X } from "@/icons";
 import { useTranslation } from "react-i18next";
 import { FileReferenceIcon, fileKindForPath, splitFilePath } from "@/components/FileReferenceChip";
 import { FileActions } from "@/components/FileActions";
@@ -27,31 +27,38 @@ export function PreviewPane({
   isClosing,
   onSelect,
   onCloseTab,
-  onClose,
+  onCloseAll,
   panelRef,
   onResizeStart,
   onResizeWidth,
+  panelId,
   children,
 }: {
   tabs: PreviewTab[];
-  activeId: string;
+  /** Null when the panel is open with no files: the empty state renders
+   * instead of a tablist or tabpanel. */
+  activeId: string | null;
   width: number;
   minWidth?: number;
   maxWidth?: number;
   isClosing: boolean;
   onSelect: (id: string) => void;
   onCloseTab: (id: string) => void;
-  onClose: () => void;
+  onCloseAll: () => void;
   panelRef?: Ref<HTMLElement>;
   onResizeStart: (event: PointerEvent<HTMLButtonElement>) => void;
   onResizeWidth?: (width: number) => void;
+  panelId?: string;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
-  const id = useId();
+  const localId = useId();
+  const id = panelId ?? localId;
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   const tabList = useRef<HTMLDivElement>(null);
   const panelBodyRef = useRef<HTMLDivElement>(null);
+  const emptyRef = useRef<HTMLDivElement>(null);
+  const activeTab = activeId ? tabs.find((tab) => tab.id === activeId) : undefined;
   const localPanelRef = useRef<HTMLElement | null>(null);
   const pendingFocus = useRef<string | null>(null);
   const openerRef = useRef<HTMLElement | null | undefined>(undefined);
@@ -116,7 +123,7 @@ export function PreviewPane({
     const isNarrowOverlay = (layoutWidth > 0 && layoutWidth < NARROW_OVERLAY_BREAKPOINT_PX) || openerHidden;
     if (!isNarrowOverlay) return;
     if (pane?.contains(document.activeElement)) return;
-    const focusTarget = buttons.current.get(activeId) ?? panelBodyRef.current;
+    const focusTarget = activeId ? buttons.current.get(activeId) ?? panelBodyRef.current : emptyRef.current;
     focusTarget?.focus({ preventScroll: true });
   }, [activeId, isClosing]);
 
@@ -125,7 +132,10 @@ export function PreviewPane({
   const resolvedMaxWidth = maxWidth ?? resizeController?.getMaxWidth() ?? FILE_PREVIEW_MAX_WIDTH;
   const applyResizeWidth = onResizeWidth ?? resizeController?.setWidth;
   useEffect(() => {
-    const revealActiveTab = () => buttons.current.get(activeId)?.parentElement?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    const revealActiveTab = () => {
+      if (!activeId) return;
+      buttons.current.get(activeId)?.parentElement?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    };
     revealActiveTab();
     if (pendingFocus.current) {
       buttons.current.get(pendingFocus.current)?.focus();
@@ -142,10 +152,9 @@ export function PreviewPane({
       ? remaining[Math.min(index, remaining.length - 1)]?.id ?? null : activeId;
     onCloseTab(tab.id);
   };
-  const iconButton = "touch-target inline-flex size-8 shrink-0 items-center justify-center rounded-control text-muted-foreground transition-[color,transform] duration-150 hover:text-foreground motion-safe:active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
-  return <SidebarPanel ref={setPanelRef} aria-label={t("previewTabs.title")} data-testid="preview-pane" data-file-preview-panel
+  return <SidebarPanel ref={setPanelRef} id={id} aria-label={t("previewTabs.title")} data-testid="preview-pane" data-file-preview-panel
     width={width} isClosing={isClosing} contentClassName={sidePanelSurfaceClassName}
-    header={<>
+    header={tabs.length ? <>
         <div ref={tabList} role="tablist" aria-label={t("previewTabs.title")} className="min-w-0 flex-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <SidebarSelectionHighlight activeId={activeId} scope="preview-tabs" targetSelector="[data-preview-tab-active]"
             className="relative isolate flex w-max min-w-full items-center gap-1"
@@ -183,14 +192,11 @@ export function PreviewPane({
                 <X className="size-3" aria-hidden />
               </button>
             </div>;
-            return <FileActions key={tab.id} path={tab.value} className="shrink-0">{item}</FileActions>;
+            return <FileActions key={tab.id} path={tab.value} className="shrink-0" onCloseAll={onCloseAll}>{item}</FileActions>;
           })}
           </SidebarSelectionHighlight>
         </div>
-        {tabs.length > 1 ? <button type="button" className={iconButton} onClick={onClose} aria-label={t("previewTabs.closeAll")} title={t("previewTabs.closeAll")}>
-          <PanelRightClose className="size-4" aria-hidden />
-        </button> : null}
-    </>}>
+      </> : <h2 className="px-1 text-sm font-medium text-foreground">{t("previewTabs.emptyTitle")}</h2>}>
       <button
         type="button"
         role="separator"
@@ -217,9 +223,12 @@ export function PreviewPane({
       >
         <span aria-hidden className="h-full w-px bg-foreground/25 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
       </button>
-      <div ref={panelBodyRef} role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-tab-${tabs.findIndex((tab) => tab.id === activeId)}`} tabIndex={0}
+      {activeTab ? <div ref={panelBodyRef} role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-tab-${tabs.findIndex((tab) => tab.id === activeId)}`} tabIndex={0}
         className="relative flex min-h-0 flex-1 flex-col outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
         {children}
-      </div>
+      </div> : <div ref={emptyRef} data-testid="preview-empty" tabIndex={0} aria-label={t("previewTabs.emptyTitle")}
+        className="relative flex min-h-0 flex-1 flex-col items-center justify-center gap-1 px-6 text-center outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+        <p className="text-sm text-muted-foreground">{t("previewTabs.empty")}</p>
+      </div>}
   </SidebarPanel>;
 }

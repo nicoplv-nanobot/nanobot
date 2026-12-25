@@ -342,7 +342,11 @@
   "previewTabs": {
     "title": "미리보기",
     "closeTab": "{{name}} 닫기",
-    "closeAll": "미리보기 패널 닫기"
+    "closeAll": "모두 닫기",
+    "emptyTitle": "파일",
+    "showSidePanel": "사이드 패널 표시",
+    "hideSidePanel": "사이드 패널 숨기기",
+    "empty": "열린 파일이 없습니다"
   },
   "starPrompt": {
     "footerAction": "nanobot에 스타 남기기",

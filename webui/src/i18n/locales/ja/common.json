@@ -342,7 +342,11 @@
   "previewTabs": {
     "title": "プレビュー",
     "closeTab": "{{name}} を閉じる",
-    "closeAll": "プレビューパネルを閉じる"
+    "closeAll": "すべて閉じる",
+    "emptyTitle": "ファイル",
+    "showSidePanel": "サイドパネルを表示",
+    "hideSidePanel": "サイドパネルを非表示",
+    "empty": "開いているファイルはありません"
   },
   "starPrompt": {
     "footerAction": "nanobot にスターを付ける",

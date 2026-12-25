@@ -7,15 +7,27 @@ export interface PreviewTab {
 }
 
 export interface FilePreviewState {
+  /** Panel visibility is independent of the open tabs: hiding keeps tabs,
+   * selection, and width so reopening restores them exactly. */
+  visible: boolean;
   tabs: PreviewTab[];
   activeId: string | null;
   width: number;
 }
 
-const EMPTY_PREVIEW: FilePreviewState = { tabs: [], activeId: null, width: 544 };
+const EMPTY_PREVIEW: FilePreviewState = { visible: false, tabs: [], activeId: null, width: 544 };
+
+/** Per-session, per-tab reader preferences (Markdown mode + scroll). */
+export interface FilePreviewReaderState {
+  mode: "preview" | "source";
+  scrollTop: number;
+}
+
+const readerKey = (key: string, tabValue: string) => `${key}\n${tabValue}`;
 
 export class FilePreviewStore {
   private states = new Map<string, FilePreviewState>();
+  private readerStates = new Map<string, FilePreviewReaderState>();
   private listeners = new Set<() => void>();
 
   subscribe = (listener: () => void) => {
@@ -30,9 +42,17 @@ export class FilePreviewStore {
   update(key: string, patch: Partial<FilePreviewState>) {
     const previous = this.get(key);
     const next = { ...previous, ...patch };
-    if (previous.tabs === next.tabs && previous.width === next.width && previous.activeId === next.activeId) return;
+    if (previous.visible === next.visible && previous.tabs === next.tabs && previous.width === next.width && previous.activeId === next.activeId) return;
     this.states.set(key, next);
     this.listeners.forEach((listener) => listener());
+  }
+
+  show(key: string) {
+    this.update(key, { visible: true });
+  }
+
+  hide(key: string) {
+    this.update(key, { visible: false });
   }
 
   open(key: string, value: string) {
@@ -40,7 +60,8 @@ export class FilePreviewStore {
     const id = `file:${value}`;
     const tabs = previous.tabs.some((tab) => tab.id === id)
       ? previous.tabs : [...previous.tabs, { id, value }];
-    this.update(key, { tabs, activeId: id });
+    // Opening a file (even an already-selected tab) reveals the panel.
+    this.update(key, { visible: true, tabs, activeId: id });
   }
 
   resolveFile(key: string, path: string, canonicalPath: string) {
@@ -60,26 +81,55 @@ export class FilePreviewStore {
     if (this.get(key).tabs.some((tab) => tab.id === id)) this.update(key, { activeId: id });
   }
 
+  getReaderState(key: string, tabValue: string): FilePreviewReaderState | undefined {
+    const saved = this.readerStates.get(readerKey(key, tabValue));
+    return saved ? { ...saved } : undefined;
+  }
+
+  saveReaderState(key: string, tabValue: string, patch: Partial<FilePreviewReaderState>) {
+    const current = this.readerStates.get(readerKey(key, tabValue)) ?? { mode: "preview" as const, scrollTop: 0 };
+    const next = { ...current, ...patch };
+    if (next.mode === current.mode && next.scrollTop === current.scrollTop) return;
+    this.readerStates.set(readerKey(key, tabValue), next);
+  }
+
+  forgetReaderState(key: string, tabValue: string) {
+    this.readerStates.delete(readerKey(key, tabValue));
+  }
+
   closeTab(key: string, id: string) {
     const previous = this.get(key);
     const index = previous.tabs.findIndex((tab) => tab.id === id);
     if (index < 0) return;
+    this.readerStates.delete(readerKey(key, previous.tabs[index].value));
     const tabs = previous.tabs.filter((tab) => tab.id !== id);
     const activeId = previous.activeId === id
       ? (tabs[Math.min(index, tabs.length - 1)]?.id ?? null) : previous.activeId;
     this.update(key, { tabs, activeId });
   }
 
-  close(key: string) {
+  /** Clear every tab without changing visibility or width. */
+  closeAll(key: string) {
+    for (const tab of this.get(key).tabs) this.readerStates.delete(readerKey(key, tab.value));
     this.update(key, { tabs: [], activeId: null });
   }
 
+  /** Legacy alias: closing the preview no longer discards tabs. */
+  close(key: string) {
+    this.closeAll(key);
+  }
+
   delete(key: string) {
+    const prefix = `${key}\n`;
+    for (const storedKey of [...this.readerStates.keys()]) {
+      if (storedKey.startsWith(prefix)) this.readerStates.delete(storedKey);
+    }
     if (this.states.delete(key)) this.listeners.forEach((listener) => listener());
   }
 
   clear() {
     this.states.clear();
+    this.readerStates.clear();
     this.listeners.forEach((listener) => listener());
   }
 }
@@ -107,5 +157,14 @@ export function useFilePreviewState(key: string | null, sharedStore?: FilePrevie
   const close = useCallback(() => {
     if (key) store.close(key);
   }, [key, store]);
-  return { state, openFile, resolveFile, selectTab, closeTab, close, setWidth };
+  const closeAll = useCallback(() => {
+    if (key) store.closeAll(key);
+  }, [key, store]);
+  const showPreview = useCallback(() => {
+    if (key) store.show(key);
+  }, [key, store]);
+  const hidePreview = useCallback(() => {
+    if (key) store.hide(key);
+  }, [key, store]);
+  return { state, openFile, resolveFile, selectTab, closeTab, close, closeAll, showPreview, hidePreview, setWidth };
 }

@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { FileActionsProvider } from "@/components/file-actions-context";
 import { LocalToastViewport, ToastProvider } from "@/components/ui/toast";
@@ -38,7 +38,8 @@ export function useThreadPane({
   const { fileActions, filePreviews } = useThreadFiles({ previewSessionKey, chatId, temporary });
   const shellRef = useRef<HTMLElement | null>(null);
   const [submittedViewportTurn, setSubmittedViewportTurn] = useState<{ chatId: string; turnId: string } | null>(null);
-  const { state: previewState, openFile, resolveFile, selectTab, closeTab, close: closePreview, setWidth: setFilePreviewWidth } =
+  const panelId = useId();
+  const { state: previewState, openFile, resolveFile, selectTab, closeTab, closeAll, showPreview, hidePreview, setWidth: setFilePreviewWidth } =
     useFilePreviewState(previewSessionKey, filePreviewStore);
   const [contextSidebarOpen, setContextSidebarOpen] = useState(false);
   const [subagentSidebarOpen, setSubagentSidebarOpen] = useState(false);
@@ -52,8 +53,12 @@ export function useThreadPane({
   const [closingPreview, setClosingPreview] = useState<{ key: string; state: FilePreviewState } | null>(null);
   const filePreviewClosing = closingPreview?.key === previewSessionKey;
   const visiblePreview = filePreviewClosing ? closingPreview.state : previewState;
-  const activePreview = (contextSidebarOpen || subagentSidebarOpen) ? undefined : visiblePreview.tabs.find((tab) => tab.id === visiblePreview.activeId);
-  const previewOpen = Boolean(activePreview);
+  // The panel is displayed from visibility, not from having an active tab:
+  // an open panel with no files shows the empty state. Context/subagent
+  // details temporarily occupy the same slot without clearing the tabs.
+  const slotOccupied = contextSidebarOpen || subagentSidebarOpen;
+  const activePreview = slotOccupied ? undefined : visiblePreview.tabs.find((tab) => tab.id === visiblePreview.activeId);
+  const previewOpen = filePreviewClosing || (!slotOccupied && previewState.visible);
   const sidebarOpen = previewOpen || contextSidebarOpen || subagentSidebarOpen;
   const { width: filePreviewWidth, panelRef: previewPanelRef, startResize: handleFilePreviewResizeStart, cancelResize: cancelPreviewResize } = useFilePreviewResize(
     shellRef, previewOpen, previewState.width, setFilePreviewWidth,
@@ -79,15 +84,15 @@ export function useThreadPane({
   }, []);
 
   const handleCloseFilePreview = useCallback(() => {
-    if (!previewSessionKey || !previewState.activeId || filePreviewClosing) return;
+    if (!previewSessionKey || !previewState.visible || filePreviewClosing) return;
     cancelPreviewResize();
     setClosingPreview({ key: previewSessionKey, state: previewState });
-    closePreview();
+    hidePreview();
     filePreviewCloseTimerRef.current = window.setTimeout(() => {
       filePreviewCloseTimerRef.current = null;
       setClosingPreview(null);
     }, FILE_PREVIEW_CLOSE_ANIMATION_MS);
-  }, [cancelPreviewResize, previewSessionKey, filePreviewClosing, previewState, closePreview]);
+  }, [cancelPreviewResize, previewSessionKey, filePreviewClosing, previewState, hidePreview]);
 
   const cancelPreviewClose = useCallback(() => {
     cancelPreviewResize();
@@ -97,6 +102,12 @@ export function useThreadPane({
     }
     setClosingPreview(null);
   }, [cancelPreviewResize]);
+
+  const toggleSidePanel = useCallback(() => {
+    if (!previewSessionKey) return;
+    if (previewState.visible) handleCloseFilePreview();
+    else { cancelPreviewClose(); showPreview(); }
+  }, [previewSessionKey, previewState.visible, handleCloseFilePreview, cancelPreviewClose, showPreview]);
 
   const handleOpenFilePreview = useCallback((path: string) => {
     setContextSidebarOpen(false);
@@ -108,28 +119,26 @@ export function useThreadPane({
 
   const handleContextSidebarOpenChange = useCallback((open: boolean) => {
     if (open) {
-      cancelPreviewClose(); closePreview();
+      cancelPreviewClose();
       setSubagentSidebarOpen(false);
       setSubagentDismissToken((token) => token + 1);
     }
     setContextSidebarOpen(open);
-  }, [cancelPreviewClose, closePreview]);
+  }, [cancelPreviewClose]);
 
   const handleSubagentSidebarOpenChange = useCallback((open: boolean) => {
     if (open) {
       setContextSidebarOpen(false);
-      cancelPreviewClose(); closePreview();
+      cancelPreviewClose();
     }
     setSubagentSidebarOpen(open);
-  }, [cancelPreviewClose, closePreview]);
+  }, [cancelPreviewClose]);
 
   const handleClosePreviewTab = useCallback((id: string) => {
-    if (previewState.tabs.length === 1) handleCloseFilePreview();
-    else {
-      cancelPreviewResize();
-      closeTab(id);
-    }
-  }, [cancelPreviewResize, previewState.tabs.length, handleCloseFilePreview, closeTab]);
+    // Closing a tab never hides the panel: the last tab yields the empty state.
+    cancelPreviewResize();
+    closeTab(id);
+  }, [cancelPreviewResize, closeTab]);
 
   const openFilePreviewRef = useRef(handleOpenFilePreview);
   openFilePreviewRef.current = handleOpenFilePreview;
@@ -147,32 +156,36 @@ export function useThreadPane({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [previewOpen, headerActive, handleCloseFilePreview]);
 
-  const previewPane = activePreview && previewSessionKey ? (
+  const previewPane = previewOpen && previewSessionKey ? (
     <ToastProvider key={previewSessionKey} scopeKey={previewSessionKey}>
       <FileActionsProvider value={fileActions}>
         <Suspense fallback={null}>
           <PreviewPane
+            panelId={panelId}
             tabs={visiblePreview.tabs}
-            activeId={activePreview.id}
+            activeId={activePreview?.id ?? null}
             width={filePreviewWidth}
             isClosing={filePreviewClosing}
             onSelect={selectTab}
             onCloseTab={handleClosePreviewTab}
-            onClose={handleCloseFilePreview}
+            onCloseAll={closeAll}
             panelRef={previewPanelRef}
             onResizeStart={handleFilePreviewResizeStart}
           >
-            <LocalToastViewport surface="preview" />
-            <FilePreviewPanel
-              key={activePreview.id}
-              sessionKey={previewSessionKey}
-              path={activePreview.value}
-              token={token}
-              loadPreview={filePreviews.load}
-              initialPreview={filePreviews.peek(activePreview.value)}
-              onOpenFilePreview={openFilePreview}
-              onResolvePath={resolveFile}
-            />
+            {activePreview ? <>
+              <LocalToastViewport surface="preview" />
+              <FilePreviewPanel
+                key={activePreview.id}
+                sessionKey={previewSessionKey}
+                path={activePreview.value}
+                token={token}
+                loadPreview={filePreviews.load}
+                initialPreview={filePreviews.peek(activePreview.value)}
+                onOpenFilePreview={openFilePreview}
+                onResolvePath={resolveFile}
+                readerStore={filePreviewStore}
+              />
+            </> : null}
           </PreviewPane>
         </Suspense>
       </FileActionsProvider>
@@ -183,7 +196,8 @@ export function useThreadPane({
     shellRef, setSidebarHost, contextSidebarHost, sidebarOpen,
     contextSidebarOpen, handleContextSidebarOpenChange,
     subagentDismissToken, handleSubagentSidebarOpenChange,
-    previewOpen, previewPane, fileActions, openFilePreview, handleOpenFilePreview,
+    previewOpen, previewVisible: previewState.visible, panelId, toggleSidePanel,
+    previewPane, fileActions, openFilePreview, handleOpenFilePreview,
     submittedViewportTurn, setSubmittedViewportTurn,
   };
 }

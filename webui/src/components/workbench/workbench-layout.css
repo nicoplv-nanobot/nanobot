@@ -84,6 +84,15 @@
     .thread-preview-layout[data-preview-open] > .thread-conversation {
       visibility: hidden;
     }
+    /* When the header renders in-flow inside the conversation (no topbar
+       portal), keep it visible and inset the overlay below it so the
+       side-panel toggle stays reachable on narrow panes. */
+    .thread-preview-layout[data-preview-open] > .thread-conversation > .thread-header-container {
+      visibility: visible;
+    }
+    .thread-preview-layout[data-preview-open]:has(> .thread-conversation > .thread-header-container) {
+      --sidebar-top-inset: 2.75rem;
+    }
   }
   @media (max-width: 639px) {
     .context-drawer-backdrop {

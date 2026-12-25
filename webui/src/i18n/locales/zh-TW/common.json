@@ -342,7 +342,11 @@
   "previewTabs": {
     "title": "預覽",
     "closeTab": "關閉 {{name}}",
-    "closeAll": "關閉預覽欄"
+    "closeAll": "關閉全部",
+    "emptyTitle": "檔案",
+    "showSidePanel": "顯示側邊欄",
+    "hideSidePanel": "隱藏側邊欄",
+    "empty": "沒有開啟的檔案"
   },
   "starPrompt": {
     "footerAction": "給 nanobot 一顆 Star",

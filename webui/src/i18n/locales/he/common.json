@@ -342,7 +342,11 @@
   "previewTabs": {
     "title": "תצוגה מקדימה",
     "closeTab": "סגירת {{name}}",
-    "closeAll": "סגירת חלונית התצוגה המקדימה"
+    "closeAll": "סגירת הכול",
+    "emptyTitle": "קבצים",
+    "showSidePanel": "הצגת חלונית צד",
+    "hideSidePanel": "הסתרת חלונית צד",
+    "empty": "אין קבצים פתוחים"
   },
   "starPrompt": {
     "footerAction": "מתן כוכב ל־nanobot ב־GitHub",

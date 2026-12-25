@@ -342,7 +342,11 @@
   "previewTabs": {
     "title": "Priekšskatījums",
     "closeTab": "Aizvērt {{name}}",
-    "closeAll": "Aizvērt priekšskatījuma rūti"
+    "closeAll": "Aizvērt visu",
+    "emptyTitle": "Faili",
+    "showSidePanel": "Rādīt sānu rūti",
+    "hideSidePanel": "Slēpt sānu rūti",
+    "empty": "Nav atvērti faili"
   },
   "starPrompt": {
     "footerAction": "Atzīmēt nanobot ar zvaigznīti GitHub",

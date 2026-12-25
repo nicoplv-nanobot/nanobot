@@ -342,7 +342,11 @@
   "previewTabs": {
     "title": "Podgląd",
     "closeTab": "Zamknij {{name}}",
-    "closeAll": "Zamknij panel podglądu"
+    "closeAll": "Zamknij wszystko",
+    "emptyTitle": "Pliki",
+    "showSidePanel": "Pokaż panel boczny",
+    "hideSidePanel": "Ukryj panel boczny",
+    "empty": "Brak otwartych plików"
   },
   "starPrompt": {
     "footerAction": "Daj nanobotowi gwiazdkę na GitHubie",

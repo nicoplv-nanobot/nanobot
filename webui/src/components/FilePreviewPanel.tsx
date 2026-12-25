@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { FilePreviewPanelView, type FilePreviewPanelState } from "@/components/FilePreviewPanelView";
 import { ApiError, fetchFilePreview } from "@/lib/api";
 import type { FilePreviewPayload } from "@/lib/types";
+import type { FilePreviewStore } from "@/hooks/useFilePreviewState";
 
 interface FilePreviewPanelProps {
   sessionKey: string;
@@ -11,6 +12,7 @@ interface FilePreviewPanelProps {
   initialPreview?: FilePreviewPayload;
   onOpenFilePreview?: (path: string) => void;
   onResolvePath?: (path: string, canonicalPath: string) => void;
+  readerStore?: FilePreviewStore;
 }
 
 export function FilePreviewPanel({
@@ -21,6 +23,7 @@ export function FilePreviewPanel({
   initialPreview,
   onOpenFilePreview,
   onResolvePath,
+  readerStore,
 }: FilePreviewPanelProps) {
   const [state, setState] = useState<FilePreviewPanelState>(() => initialPreview
     ? { status: "ready", payload: initialPreview } : { status: "loading" });
@@ -66,6 +69,6 @@ export function FilePreviewPanel({
   const handleRetry = useCallback(() => setRetryToken((count) => count + 1), []);
   const reportImageError = useCallback(() => setState({ status: "error" }), []);
   return <FilePreviewPanelView key={`${sessionKey}:${path}`} path={path} state={state} imageOpen={imageOpen}
-    onOpenFilePreview={onOpenFilePreview}
+    onOpenFilePreview={onOpenFilePreview} sessionKey={sessionKey} readerStore={readerStore}
     onImageOpenChange={setImageOpen} onImageError={reportImageError} onRetry={handleRetry} />;
 }

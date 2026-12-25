@@ -73,7 +73,7 @@ describe("shared file icons", () => {
         <FileReferenceChip path={path} onOpen={open} />
         <PreviewPane tabs={[{ id: path, value: path }]} activeId={path}
           width={544} isClosing={false} onSelect={() => {}} onCloseTab={() => {}}
-          onClose={() => {}} onResizeStart={() => {}}><p>Preview</p></PreviewPane>
+          onCloseAll={() => {}} onResizeStart={() => {}}><p>Preview</p></PreviewPane>
       </>);
       const attachments = render(<AttachmentTile attachment={{ kind: "file", name: path, url: `/download/${path}` }} />);
       const reference = within(references.container).getByRole("button", { name: path });

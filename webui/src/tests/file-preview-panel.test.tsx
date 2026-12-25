@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FilePreviewPanel } from "@/components/FilePreviewPanel";
+import { FilePreviewPanelView } from "@/components/FilePreviewPanelView";
 import { preloadMarkdownText } from "@/components/MarkdownText";
 import { CodeBlock } from "@/components/CodeBlock";
 import { PreviewPane } from "@/components/PreviewPane";
@@ -272,7 +273,7 @@ describe("FilePreviewPanel", () => {
     const resource = createFilePreviewResource((path) => fetchFilePreview("test", "a", path));
     store.open("a", "reports/REPORT.md");
     function View() {
-      const { state, openFile, resolveFile, selectTab, closeTab, close } = useFilePreviewState("a", store);
+      const { state, openFile, resolveFile, selectTab, closeTab, closeAll } = useFilePreviewState("a", store);
       const active = state.tabs.find((tab) => tab.id === state.activeId)!;
       return (
         <PreviewPane
@@ -282,7 +283,7 @@ describe("FilePreviewPanel", () => {
           isClosing={false}
           onSelect={selectTab}
           onCloseTab={closeTab}
-          onClose={close}
+          onCloseAll={closeAll}
           onResizeStart={() => {}}
         >
           <FilePreviewPanel
@@ -371,5 +372,41 @@ describe("FilePreviewPanel", () => {
     expect(triggerButton).toHaveClass("h-full", "max-h-full", "max-w-full");
     const scroller = screen.getByTestId("file-preview-panel").querySelector("[data-file-preview-scroll]");
     expect(scroller?.firstElementChild).toHaveClass("flex", "h-full", "min-h-full", "flex-col");
+  });
+
+  it("restores Markdown mode and scroll per session and tab, and discards them on tab close", async () => {
+    const payload = {
+      path: "/workspace/notes.md", display_path: "notes.md", project_path: "/workspace",
+      size: 7, language: "markdown", content: "# Notes", truncated: false,
+    };
+    const view = (store: FilePreviewStore) => (
+      <FilePreviewPanelView path="notes.md" sessionKey="a" readerStore={store}
+        state={{ status: "ready", payload }} imageOpen={false}
+        onImageOpenChange={() => {}} onImageError={() => {}} />
+    );
+    const store = new FilePreviewStore();
+    store.open("a", "notes.md");
+    const first = render(view(store));
+    await screen.findByRole("heading", { name: "Notes" });
+    const scroller = () => screen.getByTestId("file-preview-panel").querySelector("[data-file-preview-scroll]") as HTMLElement;
+    fireEvent.click(screen.getByRole("button", { name: "Source" }));
+    expect(screen.getByTestId("mock-code-block")).toHaveTextContent("# Notes");
+    scroller().scrollTop = 120;
+    fireEvent.scroll(scroller());
+    first.unmount();
+    expect(store.getReaderState("a", "notes.md")).toEqual({ mode: "source", scrollTop: 120 });
+
+    // A different session keeps its own reader state.
+    expect(store.getReaderState("b", "notes.md")).toBeUndefined();
+
+    render(view(store));
+    expect(screen.getByTestId("mock-code-block")).toBeInTheDocument();
+    expect(scroller().scrollTop).toBe(120);
+    fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+    expect(await screen.findByRole("heading", { name: "Notes" })).toBeInTheDocument();
+    expect(scroller().scrollTop).toBe(0);
+
+    store.closeTab("a", "file:notes.md");
+    expect(store.getReaderState("a", "notes.md")).toBeUndefined();
   });
 });

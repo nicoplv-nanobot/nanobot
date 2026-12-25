@@ -342,7 +342,11 @@
   "previewTabs": {
     "title": "Xem trước",
     "closeTab": "Đóng {{name}}",
-    "closeAll": "Đóng khung xem trước"
+    "closeAll": "Đóng tất cả",
+    "emptyTitle": "Tệp",
+    "showSidePanel": "Hiện bảng bên",
+    "hideSidePanel": "Ẩn bảng bên",
+    "empty": "Không có tệp nào đang mở"
   },
   "starPrompt": {
     "footerAction": "Tặng nanobot một sao",

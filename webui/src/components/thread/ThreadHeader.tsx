@@ -16,6 +16,8 @@ const controlsClassName = cn(
 );
 
 interface ThreadHeaderActionsProps {
+  /** Side-panel toggle: first in the action group, before pane controls. */
+  sidePanelAction?: ReactNode;
   actions?: ReactNode;
   promptNavigatorAction?: ReactNode;
   sessionInfoAction?: ReactNode;
@@ -25,6 +27,7 @@ interface ThreadHeaderActionsProps {
 }
 
 export function ThreadHeaderActions({
+  sidePanelAction,
   actions,
   promptNavigatorAction,
   sessionInfoAction,
@@ -36,6 +39,7 @@ export function ThreadHeaderActions({
 
   return (
     <>
+      {sidePanelAction}
       {sessionInfoAction}
       {promptNavigatorAction}
       {actions}
@@ -97,6 +101,7 @@ export function ThreadHeader({
   hideThemeButton = false,
   hideTitle = false,
   actions,
+  sidePanelAction,
   minimal = false,
   promptNavigatorAction,
   sessionInfoAction,
@@ -161,6 +166,7 @@ export function ThreadHeader({
       {goal}
       <div data-theme-surface data-header-controls="end" className={cn(controlsClassName, "ml-auto shrink-0")}>
         <ThreadHeaderActions
+          sidePanelAction={sidePanelAction}
           sessionInfoAction={sessionInfoAction}
           promptNavigatorAction={promptNavigatorAction}
           actions={actions}

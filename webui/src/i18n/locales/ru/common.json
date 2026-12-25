@@ -342,7 +342,11 @@
   "previewTabs": {
     "title": "Предпросмотр",
     "closeTab": "Закрыть {{name}}",
-    "closeAll": "Закрыть панель предпросмотра"
+    "closeAll": "Закрыть все",
+    "emptyTitle": "Файлы",
+    "showSidePanel": "Показать боковую панель",
+    "hideSidePanel": "Скрыть боковую панель",
+    "empty": "Нет открытых файлов"
   },
   "starPrompt": {
     "footerAction": "Поставить звезду nanobot на GitHub",
