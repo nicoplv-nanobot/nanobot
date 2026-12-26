@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, type MutableRefObject, type PointerEvent, type ReactNode, type Ref } from "react";
-import { SidebarPanel } from "@/components/ui/sidebar-panel";
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type MutableRefObject, type PointerEvent, type ReactNode, type Ref } from "react";
+import { SidebarPanel, SidebarPanelActionsContext } from "@/components/ui/sidebar-panel";
 import { X } from "@/icons";
 import { useTranslation } from "react-i18next";
 import { FileReferenceIcon, fileKindForPath, splitFilePath } from "@/components/FileReferenceChip";
@@ -21,10 +21,10 @@ const KEYBOARD_RESIZE_LARGE_STEP_PX = 80;
 export function PreviewPane({
   tabs,
   activeId,
-  width,
+  width = FILE_PREVIEW_MIN_WIDTH,
   minWidth,
   maxWidth,
-  isClosing,
+  isClosing = false,
   onSelect,
   onCloseTab,
   onCloseAll,
@@ -32,37 +32,44 @@ export function PreviewPane({
   onResizeStart,
   onResizeWidth,
   panelId,
+  docked = false,
+  tabProjectName,
+  wrapTab,
   children,
 }: {
   tabs: PreviewTab[];
   /** Null when the panel is open with no files: the empty state renders
    * instead of a tablist or tabpanel. */
   activeId: string | null;
-  width: number;
+  width?: number;
   minWidth?: number;
   maxWidth?: number;
-  isClosing: boolean;
+  isClosing?: boolean;
   onSelect: (id: string) => void;
   onCloseTab: (id: string) => void;
   onCloseAll: () => void;
   panelRef?: Ref<HTMLElement>;
-  onResizeStart: (event: PointerEvent<HTMLButtonElement>) => void;
+  onResizeStart?: (event: PointerEvent<HTMLButtonElement>) => void;
   onResizeWidth?: (width: number) => void;
   panelId?: string;
+  docked?: boolean;
+  tabProjectName?: (tab: PreviewTab) => string | undefined;
+  wrapTab?: (tab: PreviewTab, item: ReactNode) => ReactNode;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
   const localId = useId();
   const id = panelId ?? localId;
+  const [actionsHost, setActionsHost] = useState<HTMLElement | null>(null);
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   const tabList = useRef<HTMLDivElement>(null);
   const panelBodyRef = useRef<HTMLDivElement>(null);
   const emptyRef = useRef<HTMLDivElement>(null);
   const activeTab = activeId ? tabs.find((tab) => tab.id === activeId) : undefined;
   const localPanelRef = useRef<HTMLElement | null>(null);
-  const pendingFocus = useRef<string | null>(null);
+  const pendingFocus = useRef<string | null | undefined>(undefined);
   const openerRef = useRef<HTMLElement | null | undefined>(undefined);
-  if (openerRef.current === undefined) {
+  if (!docked && openerRef.current === undefined) {
     const active = typeof document !== "undefined" ? document.activeElement : null;
     openerRef.current = active instanceof HTMLElement && active !== document.body ? active : null;
   }
@@ -90,6 +97,7 @@ export function PreviewPane({
   }, []);
 
   useLayoutEffect(() => {
+    if (docked) return;
     const wasClosing = prevIsClosingRef.current;
     prevIsClosingRef.current = isClosing;
     if (isClosing) {
@@ -103,14 +111,14 @@ export function PreviewPane({
       }
       restoredFocusRef.current = false;
     }
-  }, [isClosing, restoreOpenerFocus]);
-
-  useEffect(() => () => {
-    restoreOpenerFocus();
-  }, [restoreOpenerFocus]);
+  }, [docked, isClosing, restoreOpenerFocus]);
 
   useEffect(() => {
-    if (isClosing) return;
+    if (!docked) return restoreOpenerFocus;
+  }, [docked, restoreOpenerFocus]);
+
+  useEffect(() => {
+    if (docked || isClosing) return;
     const pane = localPanelRef.current;
     const parentWidth = pane?.parentElement?.getBoundingClientRect().width ?? 0;
     const layoutWidth = parentWidth > 0 ? parentWidth : window.innerWidth;
@@ -125,9 +133,9 @@ export function PreviewPane({
     if (pane?.contains(document.activeElement)) return;
     const focusTarget = activeId ? buttons.current.get(activeId) ?? panelBodyRef.current : emptyRef.current;
     focusTarget?.focus({ preventScroll: true });
-  }, [activeId, isClosing]);
+  }, [activeId, docked, isClosing]);
 
-  const resizeController = getFilePreviewResizeController(onResizeStart);
+  const resizeController = !docked && onResizeStart ? getFilePreviewResizeController(onResizeStart) : undefined;
   const resolvedMinWidth = minWidth ?? resizeController?.minWidth ?? FILE_PREVIEW_MIN_WIDTH;
   const resolvedMaxWidth = maxWidth ?? resizeController?.getMaxWidth() ?? FILE_PREVIEW_MAX_WIDTH;
   const applyResizeWidth = onResizeWidth ?? resizeController?.setWidth;
@@ -137,15 +145,16 @@ export function PreviewPane({
       buttons.current.get(activeId)?.parentElement?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
     };
     revealActiveTab();
-    if (pendingFocus.current) {
-      buttons.current.get(pendingFocus.current)?.focus();
-      pendingFocus.current = null;
+    if (pendingFocus.current !== undefined) {
+      if (pendingFocus.current) buttons.current.get(pendingFocus.current)?.focus();
+      else if (docked && !emptyRef.current?.closest("[hidden]")) emptyRef.current?.focus();
+      pendingFocus.current = undefined;
     }
     if (!tabList.current || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(revealActiveTab);
     observer.observe(tabList.current);
     return () => observer.disconnect();
-  }, [activeId, tabs]);
+  }, [activeId, docked, tabs]);
   const closeTab = (tab: PreviewTab, index: number) => {
     const remaining = tabs.filter((item) => item.id !== tab.id);
     pendingFocus.current = tab.id === activeId

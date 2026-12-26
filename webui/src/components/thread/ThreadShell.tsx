@@ -23,6 +23,7 @@ import { QuoteHighlights, revealQuote } from "./quote-ranges";
 import { ThreadComposer } from "@/components/thread/ThreadComposer";
 import { ShakeBox } from "@/components/ui/motion-primitives";
 import { useGatewayOfflineState } from "@/hooks/useGatewayOfflineState";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { ComposerUsagePopover, preloadContextInspector, type ComposerUsageControl } from "@/components/thread/ComposerUsagePopover";
 import { toModelBadgeInfo } from "@/components/thread/model-preset";
 import { ThreadHeader, ThreadHeaderActions } from "@/components/thread/ThreadHeader";
@@ -136,6 +137,7 @@ interface ThreadShellProps extends FirstMessageOptions {
   temporaryChatIds?: readonly string[];
   messageCache?: ThreadMessageCache;
   filePreviewStore?: FilePreviewStore;
+  onOpenWorkspaceFile?: (path: string) => void;
   draftStore?: ComposerDraftStore;
   temporaryChatEnabled?: boolean;
   onTemporaryChatEnabledChange?: (enabled: boolean) => void;
@@ -154,9 +156,12 @@ interface ThreadShellProps extends FirstMessageOptions {
   actionsPortalTarget?: HTMLElement | null;
   goalPortalTarget?: HTMLElement | null;
   headerActive?: boolean;
+  /** @deprecated Composers are always inline. */
   composerPortalTarget?: HTMLElement | null;
+  /** @deprecated Composers are bound to their own conversation. */
   composerTargetControl?: ReactNode;
   navigationFrame?: HTMLElement | null;
+  /** Enables automatic focus and global shortcuts, not composer visibility. */
   composerActive?: boolean;
   onNavigationFocus?: () => void;
   multiplePanes?: boolean;
@@ -202,6 +207,7 @@ function ThreadShellContent({
   temporaryChatIds = EMPTY_TEMPORARY_CHAT_IDS,
   messageCache,
   filePreviewStore,
+  onOpenWorkspaceFile,
   draftStore,
   temporaryChatEnabled = false,
   onTemporaryChatEnabledChange,
@@ -223,8 +229,6 @@ function ThreadShellContent({
   actionsPortalTarget,
   goalPortalTarget,
   headerActive = true,
-  composerPortalTarget,
-  composerTargetControl,
   navigationFrame,
   composerActive = true,
   onNavigationFocus,
@@ -251,6 +255,7 @@ function ThreadShellContent({
   notify,
 }: ThreadShellProps & { notify: ReturnType<typeof useToast> }) {
   const { t, i18n } = useTranslation();
+  const compact = useMediaQuery("(max-width: 767px)");
   const chatId = session?.chatId ?? null;
   const historyKey = temporary ? null : session?.key ?? openingHistoryKey;
   const channelSession = session?.kind === "channel";
@@ -271,14 +276,14 @@ function ThreadShellContent({
   } = useThreadWorkspace(chatId, channelSession, workspaceScope);
   const { requestMentionCatalogs, cliApps, toolsCatalog, mcpPresets } = useThreadMentionCatalogs();
   const sandboxNotice = useSandboxNotice(client, chatId, webuiCapabilities.includes("webui.sandbox-settings.v1"));
-  const pane = useThreadPane({ previewSessionKey, chatId, temporary, filePreviewStore, multiplePanes, headerActive });
+  const pane = useThreadPane({ previewSessionKey, chatId, temporary, filePreviewStore, onOpenWorkspaceFile, multiplePanes, headerActive });
   const {
     shellRef, setSidebarHost, contextSidebarHost, sidebarOpen,
     contextSidebarOpen, handleContextSidebarOpenChange, subagentDismissToken, handleSubagentSidebarOpenChange,
     previewOpen, previewVisible, panelId, toggleSidePanel, fileActions, openFilePreview, handleOpenFilePreview, submittedViewportTurn, setSubmittedViewportTurn,
   } = pane;
   const { composerMount, inlineComposerHost, setComposerSurface, alignSidebar } = useThreadPaneLayout({
-    composerPortalTarget, composerActive, multiplePanes, sidebarOpen, contextSidebarHost,
+    composerActive, sidebarOpen, contextSidebarHost,
   });
   const [selectionToolbar, setSelectionToolbar] = useState<HTMLDivElement | null>(null);
   const [conversationElement, setConversationElement] = useState<HTMLDivElement | null>(null);
@@ -419,6 +424,7 @@ function ThreadShellContent({
         draftStore={activeDraftStore}
         onSend={onSend}
         autoFocus={false}
+        shortcutEnabled={composerActive}
         imageInputBlocked={subagentImageBlocked}
         onInspectImagePreset={inspectSubagentImagePreset}
         disabled={disabled}
@@ -458,6 +464,7 @@ function ThreadShellContent({
     availableSlashCommands,
     channelSession,
     cliApps,
+    composerActive,
     configuredPresetNames,
     connectionOffline,
     ingressLimits,
@@ -506,15 +513,15 @@ function ThreadShellContent({
         draftStore={activeDraftStore}
         persistDraft={persistDraft}
         onSend={session ? handleThreadSend : handleWelcomeSend}
-        autoFocus={!searchTarget && composerActive && (!session || !openingHistoryKey)}
-        onNavigationFocus={onNavigationFocus}
+        autoFocus={!searchTarget && composerActive && !multiplePanes && !compact && (!session || !openingHistoryKey)}
+        onNavigationFocus={composerActive && !compact ? onNavigationFocus : undefined}
+        shortcutEnabled={composerActive}
         imageInputBlocked={imageInputBlocked}
         onInspectImagePreset={inspectImagePreset}
         disabled={session ? !chatId || !!pendingWorkspaceScope || temporaryReadOnly : booting}
         onCancelSend={(opening || (booting && !session && !openingHistoryKey)) ? cancelOpeningMessage : undefined}
         placeholder={temporaryReadOnly ? t("temporaryChat.disconnectedPlaceholder") : undefined}
         inputAriaLabel={composerInputAriaLabel}
-        targetPaneControl={composerTargetControl}
         isStreaming={turnActive}
         {...modelControls}
         renderContextUsage={renderContextUsage}
@@ -611,7 +618,7 @@ function ThreadShellContent({
   const actionsPortaled = actionsPortalTarget !== undefined;
   const goalPortaled = goalPortalTarget !== undefined;
   const sidePanelLabel = t(previewVisible ? "previewTabs.hideSidePanel" : "previewTabs.showSidePanel");
-  const sidePanelToggle = previewSessionKey ? (
+  const sidePanelToggle = previewSessionKey && !onOpenWorkspaceFile ? (
     <HoverHint content={sidePanelLabel} side="bottom">
       <Button
         type="button"
@@ -745,7 +752,7 @@ function ThreadShellContent({
     />
   );
 
-  const reading = !showHeroComposer || !inlineComposerHost;
+  const reading = !showHeroComposer;
   return (
     <SubagentTasksContext.Provider value={subagentsEnabled ? subagentContext : null}>
     <section ref={setSidebarHost} data-preview-open={sidebarOpen || undefined} data-temporary-readonly={temporaryReadOnly || undefined}
@@ -873,8 +880,6 @@ function ThreadShellContent({
       >
         {(renderContextUsage) => createPortal(
           <div
-            hidden={!composerActive}
-            aria-hidden={!composerActive}
             data-testid={composerActive ? "active-pane-composer" : undefined}
             data-active-composer={composerActive || undefined}
           >

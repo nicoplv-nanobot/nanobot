@@ -50,3 +50,21 @@ export async function fetchFilePreviewAvailability(
   );
   return payload.available !== false;
 }
+
+export interface ProjectFileEntry {
+  name: string;
+  path: string;
+  kind: "file" | "directory";
+}
+
+export interface ProjectFileList {
+  project_path: string;
+  path: string;
+  entries: ProjectFileEntry[];
+  truncated: boolean;
+}
+
+export function fetchProjectFileList(token: string, key: string, path: string, signal?: AbortSignal): Promise<ProjectFileList> {
+  const query = new URLSearchParams({ path });
+  return request(`/api/sessions/${encodeURIComponent(key)}/file-list?${query}`, token, { cache: "no-store", signal });
+}

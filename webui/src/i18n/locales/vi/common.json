@@ -2672,6 +2672,15 @@
     "resize": "Đổi kích thước bản xem trước tệp",
     "truncated": "Bản xem trước bị cắt vì tệp này lớn."
   },
+  "filesPane": {
+    "projectFiles": "Tệp dự án",
+    "showReader": "Quay lại tệp",
+    "refresh": "Làm mới",
+    "emptyDirectory": "Thư mục này trống.",
+    "truncated": "Một số tệp và thư mục không được hiển thị.",
+    "unavailable": "Danh sách tệp không khả dụng.",
+    "temporaryListing": "Không thể duyệt tệp trong cuộc trò chuyện tạm thời."
+  },
   "code": {
     "fallbackLanguage": "mã",
     "copyAria": "Sao chép mã",
@@ -2692,6 +2701,7 @@
     "layout": "Bố cục",
     "addPane": "Thêm khung",
     "paneLimit": "Tối đa {{count}} khung",
+    "openFilesInNewTab": "Mở trong thẻ mới của không gian làm việc",
     "movePane": "Di chuyển khung {{title}}",
     "movePaneHint": "Kéo để di chuyển. Cũng có thể dùng các phím mũi tên",
     "resizePaneBoundary": "Đổi kích thước ranh giới khung {{index}}",

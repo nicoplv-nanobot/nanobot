@@ -2672,6 +2672,15 @@
     "resize": "Redimensionar pré-visualização de arquivo",
     "truncated": "A pré-visualização foi truncada porque este arquivo é grande."
   },
+  "filesPane": {
+    "projectFiles": "Arquivos do projeto",
+    "showReader": "Voltar ao arquivo",
+    "refresh": "Atualizar",
+    "emptyDirectory": "Esta pasta está vazia.",
+    "truncated": "Alguns arquivos e pastas não são exibidos.",
+    "unavailable": "Lista de arquivos indisponível.",
+    "temporaryListing": "Não é possível navegar pelos arquivos em chats temporários."
+  },
   "code": {
     "fallbackLanguage": "código",
     "copyAria": "Copiar código",
@@ -2692,6 +2701,7 @@
     "layout": "Layout",
     "addPane": "Adicionar painel",
     "paneLimit": "Máximo de {{count}} painéis",
+    "openFilesInNewTab": "Abrir em uma nova aba do espaço de trabalho",
     "movePane": "Mover painel {{title}}",
     "movePaneHint": "Arraste para mover. As setas também funcionam",
     "resizePaneBoundary": "Redimensionar limite do painel {{index}}",

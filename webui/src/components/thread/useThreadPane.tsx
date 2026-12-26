@@ -27,20 +27,23 @@ interface ThreadPaneOptions {
   chatId: string | null;
   temporary: boolean;
   filePreviewStore?: FilePreviewStore;
+  onOpenWorkspaceFile?: (path: string) => void;
   multiplePanes: boolean;
   headerActive: boolean;
 }
 
 export function useThreadPane({
-  previewSessionKey, chatId, temporary, filePreviewStore, multiplePanes, headerActive,
+  previewSessionKey, chatId, temporary, filePreviewStore, onOpenWorkspaceFile, multiplePanes, headerActive,
 }: ThreadPaneOptions) {
   const { token } = useClient();
   const { fileActions, filePreviews } = useThreadFiles({ previewSessionKey, chatId, temporary });
   const shellRef = useRef<HTMLElement | null>(null);
   const [submittedViewportTurn, setSubmittedViewportTurn] = useState<{ chatId: string; turnId: string } | null>(null);
   const panelId = useId();
+  // Leave the legacy store untouched when the workbench owns the reader.
+  const legacyPreviewKey = onOpenWorkspaceFile ? null : previewSessionKey;
   const { state: previewState, openFile, resolveFile, selectTab, closeTab, closeAll, showPreview, hidePreview, setWidth: setFilePreviewWidth } =
-    useFilePreviewState(previewSessionKey, filePreviewStore);
+    useFilePreviewState(legacyPreviewKey, filePreviewStore);
   const [contextSidebarOpen, setContextSidebarOpen] = useState(false);
   const [subagentSidebarOpen, setSubagentSidebarOpen] = useState(false);
   const [subagentDismissToken, setSubagentDismissToken] = useState(0);
@@ -51,7 +54,7 @@ export function useThreadPane({
   const [contextSidebarHost, setContextSidebarHost] = useState<HTMLElement | null>(null);
   const setSidebarHost = useCallback((node: HTMLElement | null) => { shellRef.current = node; setContextSidebarHost(node); }, []);
   const [closingPreview, setClosingPreview] = useState<{ key: string; state: FilePreviewState } | null>(null);
-  const filePreviewClosing = closingPreview?.key === previewSessionKey;
+  const filePreviewClosing = closingPreview?.key === legacyPreviewKey;
   const visiblePreview = filePreviewClosing ? closingPreview.state : previewState;
   // The panel is displayed from visibility, not from having an active tab:
   // an open panel with no files shows the empty state. Context/subagent
@@ -72,8 +75,11 @@ export function useThreadPane({
       filePreviewCloseTimerRef.current = null;
     }
     setClosingPreview(null);
+  }, [cancelPreviewResize, legacyPreviewKey]);
+
+  useEffect(() => {
     setSubmittedViewportTurn(null);
-  }, [cancelPreviewResize, previewSessionKey]);
+  }, [previewSessionKey]);
 
   useEffect(() => {
     return () => {
@@ -84,15 +90,15 @@ export function useThreadPane({
   }, []);
 
   const handleCloseFilePreview = useCallback(() => {
-    if (!previewSessionKey || !previewState.visible || filePreviewClosing) return;
+    if (!legacyPreviewKey || !previewState.visible || filePreviewClosing) return;
     cancelPreviewResize();
-    setClosingPreview({ key: previewSessionKey, state: previewState });
+    setClosingPreview({ key: legacyPreviewKey, state: previewState });
     hidePreview();
     filePreviewCloseTimerRef.current = window.setTimeout(() => {
       filePreviewCloseTimerRef.current = null;
       setClosingPreview(null);
     }, FILE_PREVIEW_CLOSE_ANIMATION_MS);
-  }, [cancelPreviewResize, previewSessionKey, filePreviewClosing, previewState, hidePreview]);
+  }, [cancelPreviewResize, legacyPreviewKey, filePreviewClosing, previewState, hidePreview]);
 
   const cancelPreviewClose = useCallback(() => {
     cancelPreviewResize();
@@ -104,12 +110,12 @@ export function useThreadPane({
   }, [cancelPreviewResize]);
 
   const toggleSidePanel = useCallback(() => {
-    if (!previewSessionKey) return;
+    if (!legacyPreviewKey) return;
     if (previewState.visible) handleCloseFilePreview();
     else { cancelPreviewClose(); showPreview(); }
-  }, [previewSessionKey, previewState.visible, handleCloseFilePreview, cancelPreviewClose, showPreview]);
+  }, [legacyPreviewKey, previewState.visible, handleCloseFilePreview, cancelPreviewClose, showPreview]);
 
-  const handleOpenFilePreview = useCallback((path: string) => {
+  const openLegacyFilePreview = useCallback((path: string) => {
     setContextSidebarOpen(false);
     setSubagentSidebarOpen(false);
     setSubagentDismissToken((token) => token + 1);
@@ -119,20 +125,20 @@ export function useThreadPane({
 
   const handleContextSidebarOpenChange = useCallback((open: boolean) => {
     if (open) {
-      cancelPreviewClose();
+      if (legacyPreviewKey) cancelPreviewClose();
       setSubagentSidebarOpen(false);
       setSubagentDismissToken((token) => token + 1);
     }
     setContextSidebarOpen(open);
-  }, [cancelPreviewClose]);
+  }, [cancelPreviewClose, legacyPreviewKey]);
 
   const handleSubagentSidebarOpenChange = useCallback((open: boolean) => {
     if (open) {
       setContextSidebarOpen(false);
-      cancelPreviewClose();
+      if (legacyPreviewKey) cancelPreviewClose();
     }
     setSubagentSidebarOpen(open);
-  }, [cancelPreviewClose]);
+  }, [cancelPreviewClose, legacyPreviewKey]);
 
   const handleClosePreviewTab = useCallback((id: string) => {
     // Closing a tab never hides the panel: the last tab yields the empty state.
@@ -140,9 +146,11 @@ export function useThreadPane({
     closeTab(id);
   }, [cancelPreviewResize, closeTab]);
 
-  const openFilePreviewRef = useRef(handleOpenFilePreview);
-  openFilePreviewRef.current = handleOpenFilePreview;
-  const openFilePreview = useCallback((path: string) => openFilePreviewRef.current(path), []);
+  const openLegacyFilePreviewRef = useRef(openLegacyFilePreview);
+  openLegacyFilePreviewRef.current = openLegacyFilePreview;
+  const openLegacyFile = useCallback((path: string) => openLegacyFilePreviewRef.current(path), []);
+  const openFilePreview = onOpenWorkspaceFile ?? openLegacyFile;
+  const handleOpenFilePreview = onOpenWorkspaceFile ?? openLegacyFilePreview;
 
   useEffect(() => {
     if (!previewOpen || !headerActive) return;
@@ -156,8 +164,8 @@ export function useThreadPane({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [previewOpen, headerActive, handleCloseFilePreview]);
 
-  const previewPane = previewOpen && previewSessionKey ? (
-    <ToastProvider key={previewSessionKey} scopeKey={previewSessionKey}>
+  const previewPane = previewOpen && legacyPreviewKey ? (
+    <ToastProvider key={legacyPreviewKey} scopeKey={legacyPreviewKey}>
       <FileActionsProvider value={fileActions}>
         <Suspense fallback={null}>
           <PreviewPane
@@ -176,7 +184,7 @@ export function useThreadPane({
               <LocalToastViewport surface="preview" />
               <FilePreviewPanel
                 key={activePreview.id}
-                sessionKey={previewSessionKey}
+                sessionKey={legacyPreviewKey}
                 path={activePreview.value}
                 token={token}
                 loadPreview={filePreviews.load}

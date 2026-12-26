@@ -144,6 +144,12 @@ export function readShellRoute(): ShellRoute {
       return defaultShellRoute();
     }
   }
+  if (path.startsWith("/files/")) {
+    const id = path.slice("/files/".length);
+    if (/^[a-z0-9-]{1,80}$/.test(id)) {
+      return { view: "chat", activeKey: `files:${id}`, settingsSection: "overview" };
+    }
+  }
   if (path.startsWith("/chat/")) {
     const encoded = path.slice("/chat/".length);
     try {
@@ -163,6 +169,7 @@ function shellRouteHash(route: ShellRoute): string {
     return "#/overview";
   }
   if (route.view === "chat") {
+    if (route.activeKey?.startsWith("files:")) return `#/files/${route.activeKey.slice("files:".length)}`;
     if (route.temporary && route.activeKey?.startsWith("websocket:")) {
       const chatId = route.activeKey.slice("websocket:".length);
       return `#/temporary/${encodeURIComponent(chatId)}`;

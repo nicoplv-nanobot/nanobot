@@ -120,7 +120,7 @@ export function useShellNavigation({
   remoteConnectionsRef.current = remoteConnections;
   const lastAppliedRouteKeyRef = useRef(shellRouteKey(initialRoute));
   const recordRouteView = useCallback((route: ShellRoute) => {
-    if (route.view === "chat" && route.activeKey && !archivedPaneKeys.has(route.activeKey)) {
+    if (route.view === "chat" && route.activeKey && !route.activeKey.startsWith("files:") && !archivedPaneKeys.has(route.activeKey)) {
       recordView(route.activeKey, Boolean(route.temporary || temporarySessionsRef.current[route.activeKey]));
     }
   }, [archivedPaneKeys, recordView]);

@@ -2681,6 +2681,15 @@
     "resize": "שינוי גודל תצוגת הקובץ",
     "truncated": "התצוגה מקוצרת בגלל גודל הקובץ."
   },
+  "filesPane": {
+    "projectFiles": "קובצי הפרויקט",
+    "showReader": "חזרה לקובץ",
+    "refresh": "רענון",
+    "emptyDirectory": "התיקייה הזו ריקה.",
+    "truncated": "חלק מהקבצים והתיקיות אינם מוצגים.",
+    "unavailable": "רשימת הקבצים אינה זמינה.",
+    "temporaryListing": "אי אפשר לעיין בקבצים בשיחות זמניות."
+  },
   "code": {
     "fallbackLanguage": "קוד",
     "copyAria": "העתקת קוד",
@@ -2702,6 +2711,7 @@
     "layout": "פריסה",
     "addPane": "הוספת חלונית",
     "paneLimit": "עד {{count}} חלוניות",
+    "openFilesInNewTab": "פתיחה בלשונית חדשה בסביבת העבודה",
     "movePane": "הזזת החלונית {{title}}",
     "movePaneHint": "אפשר להזיז בגרירה או בעזרת מקשי החצים.",
     "resizePaneBoundary": "הזזת הגבול של חלונית {{index}}",

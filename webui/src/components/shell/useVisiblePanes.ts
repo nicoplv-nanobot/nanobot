@@ -9,34 +9,41 @@ interface VisiblePanesOptions {
   nativeSessionKeys: Set<string>;
   temporaryChatActive: boolean;
   activeSession: ChatSummary | null;
+  temporarySessions: Record<string, ChatSummary>;
   activeTabState: WorkbenchTabState | null;
   openingPaneKey: string | null;
   sessionsByKey: Map<string, ChatSummary>;
   titleForSession: (session: ChatSummary) => string;
   headerTitle: string;
+  filesTitle: string;
+  isFilesPane: (key: string) => boolean;
 }
 
 export function useVisiblePanes({
-  activeKey, workbenchState, nativeSessionKeys, temporaryChatActive, activeSession,
-  activeTabState, openingPaneKey, sessionsByKey, titleForSession, headerTitle,
+  activeKey, workbenchState, nativeSessionKeys, temporaryChatActive, activeSession, temporarySessions,
+  activeTabState, openingPaneKey, sessionsByKey, titleForSession, headerTitle, filesTitle, isFilesPane,
 }: VisiblePanesOptions) {
   const workbenchPaneSessions = useMemo(() => (activeTabState?.layoutPaneKeys ?? [])
-    .flatMap(key => nativeSessionKeys.has(key) ? sessionsByKey.get(key) ?? [] : []), [activeTabState, nativeSessionKeys, sessionsByKey]);
-  const paneChromeEnabled = Boolean(activeKey && activeSession && !temporaryChatActive && activeTabState);
+    .flatMap(key => nativeSessionKeys.has(key) ? sessionsByKey.get(key) ?? [] : temporarySessions[key] ?? []), [activeTabState, nativeSessionKeys, sessionsByKey, temporarySessions]);
+  const paneChromeEnabled = Boolean(activeKey && activeTabState && (isFilesPane(activeKey) || activeSession)
+    && (!temporaryChatActive || activeTabState.paneKeys.some(isFilesPane)));
   const activeTabVisible = Boolean(
     activeTabState
     && (activeTabState.explicit || activeTabState.paneKeys.length > 1),
   );
   const renderedWorkbenchPanes = useMemo(() => {
-    if (paneChromeEnabled) {
-      return workbenchPaneSessions.map((session) => ({
-        key: session.key,
-        reactKey: session.key !== openingPaneKey && session.key === activeTabState?.paneKeys[0]
-          ? "tab-root"
-          : `pane:${session.key}`,
-        title: titleForSession(session),
-        handle: session.handle,
-      }));
+    if (paneChromeEnabled && activeTabState) {
+      return activeTabState.layoutPaneKeys.flatMap((key): import("@/components/workbench/PaneWorkbench").WorkbenchPane[] => {
+        if (isFilesPane(key)) return [{ key, kind: "files", title: filesTitle }];
+        const session = workbenchPaneSessions.find((item) => item.key === key)
+          ?? (activeSession?.key === key ? activeSession : null);
+        if (!session) return [];
+        return [{
+          key, kind: "conversation",
+          reactKey: key !== openingPaneKey && key === activeTabState.paneKeys[0] ? "tab-root" : `pane:${key}`,
+          title: titleForSession(session), handle: session.handle,
+        }];
+      });
     }
     return [{
       key: activeKey ?? "new-topic",
@@ -46,8 +53,10 @@ export function useVisiblePanes({
     }];
   }, [
     activeKey,
-    activeSession?.handle,
-    activeTabState?.paneKeys,
+    activeSession,
+    activeTabState,
+    filesTitle,
+    isFilesPane,
     openingPaneKey,
     headerTitle,
     paneChromeEnabled,
@@ -63,10 +72,10 @@ export function useVisiblePanes({
     : [];
   const paneGroups = useMemo(() => Object.fromEntries(Object.entries(workbenchState.tabs).flatMap(([tabKey, tab]) => {
     const panes = tab.paneKeys.flatMap(key => nativeSessionKeys.has(key) ? sessionsByKey.get(key) ?? [] : []);
-    if (!panes.length) return [];
-    return [[tabKey, { tabKey, title: tab.title ?? titleForSession(panes[0]), panes,
-      visible: tab.explicit || panes.length > 1 }] as const];
-  })), [nativeSessionKeys, sessionsByKey, titleForSession, workbenchState.tabs]);
+    if (!panes.length && !tab.paneKeys.some(isFilesPane)) return [];
+    return [[tabKey, { tabKey, title: tab.title ?? (panes.length ? titleForSession(panes[0]) : filesTitle), panes,
+      visible: tab.explicit || tab.paneKeys.length > 1 }] as const];
+  })), [filesTitle, isFilesPane, nativeSessionKeys, sessionsByKey, titleForSession, workbenchState.tabs]);
   const activePaneLimitReached = Boolean(
     activeTabState && activeTabState.paneKeys.length >= MAX_WORKBENCH_PANES,
   );

@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef } from "react";
 import { createFilePreviewResource } from "@/lib/file-preview-resource";
-import { ApiError, fetchFilePreviewAvailability, fetchFilePreview, fetchFileReferenceMetadata } from "@/lib/api";
+import { ApiError, fetchFilePreviewAvailability, fetchFilePreview, fetchFileReferenceMetadata, fetchProjectFileList } from "@/lib/api";
 import type { FilePreviewPayload, FileReferenceMetadata } from "@/lib/types";
 import { useClient } from "@/providers/ClientProvider";
 
@@ -72,7 +72,9 @@ export function useThreadFileAvailability({ previewSessionKey, chatId, temporary
   return resolveFilePreviewAvailability;
 }
 
-export function useThreadFiles({ previewSessionKey, chatId, temporary }: ThreadFileScope) {
+export class FileProjectChangedError extends Error {}
+
+export function useThreadFiles({ previewSessionKey, chatId, temporary, rootPath }: ThreadFileScope & { rootPath?: string }) {
   const { client, getToken } = useClient();
   const loadTemporaryFilePreview = useCallback((path: string) =>
     client.requestMutation<FilePreviewPayload>("temporary_chat.file_preview", {
@@ -92,14 +94,22 @@ export function useThreadFiles({ previewSessionKey, chatId, temporary }: ThreadF
       })
       : fetchFileReferenceMetadata(getToken(), previewSessionKey, path);
   }, [chatId, client, getToken, previewSessionKey, temporary]);
-  const loadFilePreview = useCallback((path: string) => {
-    if (!previewSessionKey) return Promise.reject(new Error("No active session"));
-    return temporary ? loadTemporaryFilePreview(path) : fetchFilePreview(getToken(), previewSessionKey, path);
-  }, [previewSessionKey, temporary, loadTemporaryFilePreview, getToken]);
+  const loadFilePreview = useCallback(async (path: string) => {
+    if (!previewSessionKey) throw new Error("No active session");
+    const payload = await (temporary ? loadTemporaryFilePreview(path) : fetchFilePreview(getToken(), previewSessionKey, path));
+    if (!temporary && rootPath && payload.project_path !== rootPath) throw new FileProjectChangedError();
+    return payload;
+  }, [previewSessionKey, temporary, loadTemporaryFilePreview, getToken, rootPath]);
+  const loadDirectory = useCallback(async (path: string, signal?: AbortSignal) => {
+    if (!previewSessionKey || temporary) throw new Error("No browsable session");
+    const payload = await fetchProjectFileList(getToken(), previewSessionKey, path, signal);
+    if (rootPath && payload.project_path !== rootPath) throw new FileProjectChangedError();
+    return payload;
+  }, [previewSessionKey, temporary, getToken, rootPath]);
   const filePreviews = useMemo(() => createFilePreviewResource(loadFilePreview), [loadFilePreview]);
   const fileActions = useMemo(() => ({
     resolveMetadata: resolveFileMetadata,
     loadPreview: filePreviews.load,
   }), [resolveFileMetadata, filePreviews]);
-  return { fileActions, filePreviews };
+  return { fileActions, filePreviews, loadDirectory };
 }

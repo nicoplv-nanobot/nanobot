@@ -18,12 +18,13 @@ import { LazyThreadShell as ThreadShell, preloadThreadShell, preloadThreadViewpo
 import { ThreadVisibilityContext } from "@/hooks/useThreadVisibility";
 import { defaultShellRoute, overviewShellRoute, readShellRoute, type ShellRoute } from "@/shell-route";
 import { PaneWorkbench } from "@/components/workbench/PaneWorkbench";
+import type { WorkspaceFileSource } from "@/hooks/useFilePreviewState";
 import type { SubagentHandoffMessage } from "@/components/thread/SubagentTasks";
 import { transitionSession } from "@/components/thread/session-transition";
 import {
-  MAX_WORKBENCH_PANES, addWorkbenchPane, attachWorkbenchPane, createWorkbenchTab,
-  detachWorkbenchPane, dissolveWorkbenchTab, reconcileWorkbench, setWorkbenchLayout,
-  setWorkbenchPaneLayoutOrder, setWorkbenchSplitRatios, workbenchTab, workbenchTabForPane,
+  MAX_WORKBENCH_PANES, addWorkbenchFilesPane, addWorkbenchPane, attachWorkbenchPane, createWorkbenchTab,
+  detachWorkbenchPane, dissolveWorkbenchTab, isWorkbenchFilesPaneKey, reconcileWorkbench, setWorkbenchLayout,
+  setWorkbenchPaneLayoutOrder, setWorkbenchPaneMinimized, setWorkbenchSplitRatios, workbenchTab, workbenchTabForPane,
 } from "@/components/workbench/workbench-model";
 import {
   PersistentToast, ThreadToastViewport, ToastProvider, useToast, type ToastNotice,
@@ -77,6 +78,9 @@ import {
 } from "@/components/shell/useTemporaryChats";
 
 const SESSION_UPDATES_STORAGE_KEY = "nanobot-webui.sidebar.session-updates.v1";
+const isFilesPane = isWorkbenchFilesPaneKey;
+const newFilesPaneKey = () => `files:${Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, "0")).join("")}`;
+const FilesPane = lazyWithPreload(() => import("@/components/workbench/FilesPane").then(({ FilesPane: component }) => ({ default: component })));
 
 const AuthForm = lazyWithPreload(() =>
   import("@/components/shell/AuthForm").then(({ AuthForm: component }) => ({ default: component })),
@@ -273,6 +277,10 @@ function Shell({
   const sessionProjectsRef = useRef<readonly ProjectWorkspaceGroup[]>([]);
   const mobileWorkbench = useMediaQuery("(max-width: 767px)");
   const lastActivePaneByTabRef = useRef(new Map<string, string>());
+  const filesOrigins = useRef(new Map<string, string>());
+  const preferredFilesPane = useRef(new Map<string, string>());
+  const [maximizedPane, setMaximizedPane] = useState<{ tab: string; key: string } | null>(null);
+  const [temporaryFiles, setTemporaryFiles] = useState<Record<string, string>>({});
   const [creatingPaneKey, setCreatingPaneKey] = useState<string | null>(null);
   const creatingPane = creatingPaneKey !== null;
   const [deletingKeys, setDeletingKeys] = useState<Set<string>>(() => new Set());
@@ -308,7 +316,8 @@ function Shell({
   }), [client, t]);
   const visibleChatIdsRef = useRef<ReadonlySet<string>>(new Set());
   const pendingCreatedSessionKeyRef = useRef<string | null>(null);
-  const chatActiveKey = view === "overview" ? null : activeKey;
+  const focusedPaneKey = view === "overview" ? null : activeKey;
+  const chatActiveKey = focusedPaneKey && !isFilesPane(focusedPaneKey) ? focusedPaneKey : null;
   const activeTemporarySession = chatActiveKey ? temporarySessions[chatActiveKey] ?? null : null;
   const temporaryChatId = activeTemporarySession?.chatId ?? null;
   const temporaryChatActive = temporaryChatId !== null;
@@ -369,18 +378,28 @@ function Shell({
     if (temporarySessions[chatActiveKey]) return temporarySessions[chatActiveKey];
     return topicSessions.find((s) => s.key === chatActiveKey) ?? null;
   }, [topicSessions, chatActiveKey, temporarySessions]);
-  const activeTabMatch = useMemo(() => (
-    chatActiveKey && activeSession?.kind !== "channel" && !temporarySessions[chatActiveKey]
-      ? workbenchTabForPane(workbenchState, chatActiveKey)
-      : null
-  ), [chatActiveKey, activeSession?.kind, temporarySessions, workbenchState]);
+  const activeTabMatch = useMemo(() => {
+    if (!focusedPaneKey || activeSession?.kind === "channel") return null;
+    const temporarySource = isFilesPane(focusedPaneKey) ? temporaryFiles[focusedPaneKey] : focusedPaneKey;
+    if (temporarySource && temporarySessions[temporarySource]) {
+      const companion = Object.keys(temporaryFiles).find(key => temporaryFiles[key] === temporarySource);
+      if (!companion) return null;
+      const keys = [temporarySource, companion];
+      return { tabKey: `temp:${temporarySource}`, tab: {
+        paneKeys: keys, layoutPaneKeys: keys, explicit: false, title: null,
+        layout: "columns" as const, splitRatios: [],
+      } };
+    }
+    if (isFilesPane(focusedPaneKey) && !Object.values(workbenchState.tabs).some(tab => tab.paneKeys.includes(focusedPaneKey))) return null;
+    return workbenchTabForPane(workbenchState, focusedPaneKey);
+  }, [focusedPaneKey, activeSession?.kind, temporaryFiles, temporarySessions, workbenchState]);
   const activeTabKey = activeTabMatch?.tabKey ?? null;
-  const activeTabState = activeTabMatch?.tab ?? null;
+  const activeTabState: import("@/lib/types").WorkbenchTabState | null = activeTabMatch?.tab ?? null;
   const activePaneSession = activeSession;
   useEffect(() => {
-    if (!activeTabKey || !chatActiveKey || !activeTabState?.paneKeys.includes(chatActiveKey)) return;
-    lastActivePaneByTabRef.current.set(activeTabKey, chatActiveKey);
-  }, [chatActiveKey, activeTabKey, activeTabState]);
+    if (!activeTabKey || !focusedPaneKey || !activeTabState?.paneKeys.includes(focusedPaneKey)) return;
+    lastActivePaneByTabRef.current.set(activeTabKey, focusedPaneKey);
+  }, [focusedPaneKey, activeTabKey, activeTabState]);
 
   const updatedChatIdList = useMemo(() => Array.from(updatedChatIds), [updatedChatIds]);
   const recoveryChatIdList = useMemo(
@@ -402,9 +421,12 @@ function Shell({
   const openingPaneKey = useRef(openingHistoryKey).current;
   if (openingHistoryKey && (activeKey !== openingHistoryKey || !chatVisible)) setOpeningHistoryKey(null);
   const sessionsByKey = useMemo(() => new Map(topicSessions.map(session => [session.key, session])), [topicSessions]);
-  const visibleSessionKeys = useMemo(() => new Set(!chatVisible || !activeSession ? []
-    : !mobileWorkbench && activeTabState ? activeTabState.paneKeys.filter(key => nativeSessionKeys.has(key) && sessionsByKey.has(key))
-    : [activeSession.key]), [activeSession, activeTabState, chatVisible, mobileWorkbench, nativeSessionKeys, sessionsByKey]);
+  const visibleSessionKeys = useMemo(() => new Set(!chatVisible ? []
+    : !mobileWorkbench && activeTabState ? activeTabState.paneKeys.filter(key =>
+      !activeTabState.minimizedPaneKeys?.includes(key)
+      && (maximizedPane?.tab !== activeTabKey || maximizedPane.key === key)
+      && ((nativeSessionKeys.has(key) && sessionsByKey.has(key)) || Boolean(temporarySessions[key])))
+    : activeSession ? [activeSession.key] : []), [activeSession, activeTabKey, activeTabState, chatVisible, maximizedPane, mobileWorkbench, nativeSessionKeys, sessionsByKey, temporarySessions]);
   useEffect(() => {
     const ids = new Set([...visibleSessionKeys].flatMap(key => {
       const session = sessionsByKey.get(key) ?? temporarySessions[key];
@@ -468,7 +490,7 @@ function Shell({
     if (!sessionsLoaded || sidebarStateLoading) return;
     const archived = new Set(serverArchivedKeys);
     const validKeys = new Set(sessions.map((session) => session.key));
-    const active = (key: string) => validKeys.has(key) && !archived.has(key);
+    const active = (key: string) => isFilesPane(key) || (validKeys.has(key) && !archived.has(key));
     const missingPane = Object.values(workbenchState.tabs).some(({ paneKeys }) => !paneKeys.every(active));
     setIncludeArchived(sidebarState.view.show_archived || sessionSearchOpen || view === "overview" || (view === "chat" && activeKey === null && showHeroOverview) || missingPane
       || Boolean(activeKey && !temporarySessions[activeKey] && !active(activeKey)));
@@ -477,7 +499,7 @@ function Shell({
 
   useEffect(() => {
     if (!catalogLoaded || sidebarStateLoading) return;
-    if (Object.values(workbenchState.tabs).every(tab => tab.paneKeys.every(key => nativeSessionKeys.has(key)))) return;
+    if (Object.values(workbenchState.tabs).every(tab => tab.paneKeys.every(key => isFilesPane(key) || nativeSessionKeys.has(key)))) return;
     let cancelled = false;
     void fetchWorkbenchKeys(getToken()).then(keys => {
       if (cancelled) return;
@@ -498,6 +520,11 @@ function Shell({
     }
     if (!activeKey) return;
     const currentRoute = readShellRoute();
+    if (isFilesPane(activeKey)) {
+      if (activeTabState || sidebarStateLoading || sidebarStateLoadError) return;
+      navigate(currentRoute.view === "chat" ? defaultShellRoute() : { ...currentRoute, activeKey: null }, { replace: true, animate: false });
+      return;
+    }
     if (temporarySessions[activeKey]) return;
     if (currentRoute.temporary) {
       navigate(currentRoute.view === "chat" ? defaultShellRoute() : {
@@ -517,7 +544,7 @@ function Shell({
           },
       { replace: true },
     );
-  }, [activeKey, catalogLoaded, loading, navigate, sessions, temporarySessions, topicSessions]);
+  }, [activeKey, activeTabState, catalogLoaded, loading, navigate, sessions, sidebarStateLoadError, sidebarStateLoading, temporarySessions, topicSessions]);
 
   const recordThreadUpdate = useCallback((chatId: string) => {
     if (temporarySessionsRef.current[`websocket:${chatId}`]) return;
@@ -799,6 +826,80 @@ function Shell({
     setSessionSearchOpen(true);
   }, []);
 
+  const fileSourceFor = useCallback((session: ChatSummary): WorkspaceFileSource => {
+    const temporary = Boolean(temporarySessions[session.key]);
+    const scope = workspaceOverrides[session.chatId] ?? session.workspaceScope ?? workspaces?.default_scope;
+    const rootPath = scope?.project_path ?? "";
+    return {
+      sessionKey: session.key, chatId: session.chatId, temporary, rootPath,
+      projectName: sidebarState.project_name_overrides[rootPath] || scope?.project_name || rootPath,
+      scopeKey: JSON.stringify([temporary ? session.key : null, rootPath || session.key, scope?.access_mode, scope?.restrict_to_workspace]),
+    };
+  }, [sidebarState.project_name_overrides, temporarySessions, workspaceOverrides, workspaces?.default_scope]);
+
+  const fileSources = useMemo(() => new Map([...topicSessions, ...temporarySessionList]
+    .filter(session => session.kind !== "channel")
+    .map(session => [session.key, fileSourceFor(session)])), [fileSourceFor, temporarySessionList, topicSessions]);
+
+  useEffect(() => {
+    for (const [paneKey, sourceKey] of Object.entries(temporaryFiles)) {
+      if (temporarySessions[sourceKey]) continue;
+      filePreviewStore.delete(paneKey);
+      setTemporaryFiles(current => Object.fromEntries(Object.entries(current).filter(([id]) => id !== paneKey)));
+    }
+  }, [filePreviewStore, temporaryFiles, temporarySessions]);
+
+  const focusWorkbenchPane = useCallback((paneKey: string, replace = false) => {
+    const temporary = Boolean(temporarySessionsRef.current[paneKey]);
+    const target = workbenchTabForPane(workbenchState, paneKey);
+    if (target.tab.minimizedPaneKeys?.includes(paneKey)) {
+      updateWorkbenchState(current => setWorkbenchPaneMinimized(current, target.tabKey, paneKey, false));
+    }
+    if (maximizedPane && maximizedPane.key !== paneKey) setMaximizedPane(null);
+    if (paneKey === activeKey) return;
+    navigate({ view: "chat", activeKey: paneKey, settingsSection: "overview", temporary },
+      { animate: false, viewed: !isFilesPane(paneKey), replace });
+  }, [activeKey, maximizedPane, navigate, updateWorkbenchState, workbenchState]);
+
+  const openWorkspaceFile = useCallback((source: WorkspaceFileSource, path?: string, forceNew = false, fromFilesPane?: string) => {
+    const anchor = fromFilesPane ?? (!source.temporary && focusedPaneKey && activeTabState?.paneKeys.includes(source.sessionKey)
+      ? focusedPaneKey : source.sessionKey);
+    const target = source.temporary ? null : workbenchTabForPane(workbenchState, anchor);
+    const sameTabFiles = source.temporary ? Object.keys(temporaryFiles).filter(key => temporaryFiles[key] === source.sessionKey)
+      : target?.tab.paneKeys.filter(isFilesPane) ?? [];
+    const preferred = target && preferredFilesPane.current.get(target.tabKey);
+    const match = !forceNew && path ? sameTabFiles.find(key => filePreviewStore.get(key).tabs.some(tab =>
+      tab.source?.scopeKey === source.scopeKey && (tab.value === path || tab.canonicalPath === path))) : null;
+    const existing = !forceNew && (match || fromFilesPane || (preferred && sameTabFiles.includes(preferred) ? preferred : sameTabFiles[0]));
+    const open = (key: string) => {
+      filesOrigins.current.set(key, source.sessionKey);
+      if (target) preferredFilesPane.current.set(target.tabKey, key);
+      if (path) {
+        const tab = filePreviewStore.get(key).tabs.find(item =>
+          item.source?.scopeKey === source.scopeKey && (item.value === path || item.canonicalPath === path));
+        if (tab) filePreviewStore.select(key, tab.id);
+        else filePreviewStore.open(key, path, source);
+      }
+      focusWorkbenchPane(key);
+    };
+    if (existing) { open(existing); return; }
+    if (target && target.tab.paneKeys.length >= MAX_WORKBENCH_PANES) {
+      if (!path) return;
+      showToast({ tone: "info", message: t("workbench.paneLimit", { count: MAX_WORKBENCH_PANES }),
+        action: { label: t("workbench.openFilesInNewTab", { defaultValue: "Open in new workspace tab" }), run: () => {
+          const key = newFilesPaneKey();
+          updateWorkbenchState(current => addWorkbenchFilesPane(current, null, key, source.sessionKey));
+          open(key);
+        } },
+      });
+      return;
+    }
+    const key = newFilesPaneKey();
+    if (source.temporary) setTemporaryFiles(current => ({ ...current, [key]: source.sessionKey }));
+    else updateWorkbenchState(current => addWorkbenchFilesPane(current, anchor, key, source.sessionKey));
+    open(key);
+  }, [activeTabState, filePreviewStore, focusWorkbenchPane, focusedPaneKey, showToast, t, temporaryFiles, updateWorkbenchState, workbenchState]);
+
   const paneOrigins = useRef({ sessionsByKey, archivedPaneKeys, workbenchState });
   paneOrigins.current = { sessionsByKey, archivedPaneKeys, workbenchState };
   const onAddPane = useCallback(async () => {
@@ -806,8 +907,8 @@ function Shell({
     if (
       !tabKey
       || !activeKey
-      || !activeSession
-      || activeSession.kind === "channel"
+      || activeSession?.kind === "channel"
+      || temporaryFiles[activeKey]
       || creatingPane
       || (activeTabState?.paneKeys.length ?? 0) >= MAX_WORKBENCH_PANES
       || temporarySessionsRef.current[activeKey]
@@ -821,8 +922,8 @@ function Shell({
       const paneKey = `websocket:${chatId}`;
       const origin = paneOrigins.current;
       const target = workbenchTabForPane(origin.workbenchState, activeKey);
-      if (!origin.sessionsByKey.has(activeKey) || origin.archivedPaneKeys.has(activeKey)
-        || target.tabKey !== tabKey || target.tab.paneKeys.length >= MAX_WORKBENCH_PANES) return;
+      if ((!isFilesPane(activeKey) && !origin.sessionsByKey.has(activeKey)) || origin.archivedPaneKeys.has(activeKey)
+        || target.tabKey !== tabKey || (isFilesPane(activeKey) && !origin.workbenchState.tabs[tabKey]) || target.tab.paneKeys.length >= MAX_WORKBENCH_PANES) return;
       updateWorkbenchState((current) => addWorkbenchPane(current, activeKey, paneKey));
       if (visit !== creationNavigation.current) return;
       pendingCreatedSessionKeyRef.current = paneKey;
@@ -856,14 +957,15 @@ function Shell({
     navigate,
     showToast,
     t,
+    temporaryFiles,
     updateWorkbenchState,
   ]);
 
   const onAttachExistingPane = useCallback((paneKey: string) => {
     if (
       !activeKey
-      || !activeSession
-      || activeSession.kind === "channel"
+      || activeSession?.kind === "channel"
+      || temporaryFiles[activeKey]
       || !nativeSessionKeys.has(paneKey)
       || paneKey === activeKey
       || (activeTabState?.paneKeys.length ?? 0) >= MAX_WORKBENCH_PANES
@@ -886,25 +988,30 @@ function Shell({
     nativeSessionKeys,
     navigate,
     sessionsByKey,
+    temporaryFiles,
     updateWorkbenchState,
   ]);
 
   const onDetachActiveWorkbenchPane = useCallback((paneKey: string) => {
     if (!activeTabKey || !activeTabState || !activeTabState.paneKeys.includes(paneKey)) return;
-    const remaining = activeTabState.paneKeys.filter((key) => key !== paneKey && sessionsByKey.has(key));
-    updateWorkbenchState((current) => (
-      remaining.length <= 1
-        ? dissolveWorkbenchTab(current, activeTabKey)
-        : detachWorkbenchPane(current, activeTabKey, paneKey)
-    ));
-    if (paneKey === activeKey && remaining[0]) {
-      navigate({
-        view: "chat",
-        activeKey: remaining[0],
-        settingsSection: "overview",
-      }, { animate: false });
+    if (activeTabKey.startsWith("temp:") && !isFilesPane(paneKey)) return;
+    const remaining = activeTabState.paneKeys.filter(key => key !== paneKey && (isFilesPane(key) || sessionsByKey.has(key) || temporarySessions[key]));
+    const next = remaining.find(key => !activeTabState.minimizedPaneKeys?.includes(key)) ?? remaining[0];
+    const origin = filesOrigins.current.get(paneKey);
+    if (isFilesPane(paneKey)) {
+      filesOrigins.current.delete(paneKey);
+      filePreviewStore.delete(paneKey);
     }
-  }, [activeKey, activeTabKey, activeTabState, navigate, sessionsByKey, updateWorkbenchState]);
+    if (temporaryFiles[paneKey]) {
+      setTemporaryFiles(current => Object.fromEntries(Object.entries(current).filter(([id]) => id !== paneKey)));
+    } else updateWorkbenchState(current => detachWorkbenchPane(current, activeTabKey, paneKey));
+    if (maximizedPane?.key === paneKey) setMaximizedPane(null);
+    if (paneKey === activeKey) {
+      if (next) focusWorkbenchPane(next, true);
+      else if (origin && sessionsByKey.has(origin)) focusWorkbenchPane(origin, true);
+      else navigate(defaultShellRoute(), { animate: false, replace: true });
+    }
+  }, [activeKey, activeTabKey, activeTabState, filePreviewStore, focusWorkbenchPane, maximizedPane, navigate, sessionsByKey, temporaryFiles, temporarySessions, updateWorkbenchState]);
 
   const onSelectSearchResult = useCallback(
     (key: string, target?: SearchMessageTarget) => {
@@ -975,24 +1082,60 @@ function Shell({
     navigate, activeTabState, draftStore,
   });
 
+  const filesTitle = t("previewTabs.files");
   const headerTitle = temporaryChatActive
     ? deriveTemporaryChatTitle(activeSession?.preview, t("temporaryChat.title"))
     : activeSession
     ? titleForSession(activeSession)
-    : t("app.brand");
+    : focusedPaneKey && isFilesPane(focusedPaneKey) ? filesTitle : t("app.brand");
 
   const {
     workbenchPaneSessions, paneChromeEnabled, activeTabVisible, renderedWorkbenchPanes,
     renderedActivePaneKey, renderedWorkbenchLayout, renderedWorkbenchSplitRatios, paneGroups,
     activePaneLimitReached,
   } = useVisiblePanes({
-    activeKey: chatActiveKey, workbenchState, nativeSessionKeys, temporaryChatActive, activeSession,
-    activeTabState, openingPaneKey, sessionsByKey, titleForSession, headerTitle,
+    activeKey: focusedPaneKey, workbenchState, nativeSessionKeys, temporaryChatActive, activeSession, temporarySessions,
+    activeTabState, openingPaneKey, sessionsByKey, titleForSession, headerTitle, filesTitle, isFilesPane,
   });
 
   const onActivateWorkbenchPane = useCallback((paneKey: string) => {
-    onSelectChat(paneKey);
-  }, [onSelectChat]);
+    if (activeTabKey && isFilesPane(paneKey)) preferredFilesPane.current.set(activeTabKey, paneKey);
+    focusWorkbenchPane(paneKey);
+  }, [activeTabKey, focusWorkbenchPane]);
+
+  const onMinimizePane = useCallback((paneKey: string) => {
+    if (!activeTabKey || activeTabKey.startsWith("temp:") || !activeTabState) return;
+    const next = renderedWorkbenchPanes.find(pane => pane.key !== paneKey && !activeTabState.minimizedPaneKeys?.includes(pane.key));
+    if (!next) return;
+    updateWorkbenchState(current => setWorkbenchPaneMinimized(current, activeTabKey, paneKey, true));
+    if (maximizedPane?.key === paneKey) setMaximizedPane(null);
+    if (focusedPaneKey === paneKey) focusWorkbenchPane(next.key, true);
+  }, [activeTabKey, activeTabState, focusWorkbenchPane, focusedPaneKey, maximizedPane?.key, renderedWorkbenchPanes, updateWorkbenchState]);
+
+  const onMaximizePane = useCallback((key: string) => {
+    if (!activeTabKey) return;
+    focusWorkbenchPane(key);
+    setMaximizedPane(current => current?.tab === activeTabKey && current.key === key ? null : { tab: activeTabKey, key });
+  }, [activeTabKey, focusWorkbenchPane]);
+
+  const sourcesForFilesPane = (key: string) => {
+    const temporarySource = temporaryFiles[key];
+    if (temporarySource) return fileSources.has(temporarySource) ? [fileSources.get(temporarySource)!] : [];
+    const preferred = filesOrigins.current.get(key) ?? activeTabState?.filePanes?.[key]?.sourceSessionKey;
+    const orderedKeys = [...new Set([preferred, ...(activeTabState?.paneKeys ?? []), ...fileSources.keys()])];
+    return orderedKeys.flatMap(id => {
+      const source = id && fileSources.get(id);
+      return source && !source.temporary ? [source] : [];
+    });
+  };
+
+  const onOpenFilesPane = (another: boolean) => {
+    const existing = activeTabState?.paneKeys.find(isFilesPane);
+    if (existing && !another) { onActivateWorkbenchPane(existing); return; }
+    const source = activeSession ? fileSources.get(activeSession.key)
+      : existing ? sourcesForFilesPane(existing)[0] : undefined;
+    if (source) openWorkspaceFile(source, undefined, another, another ? existing : undefined);
+  };
 
   const onOpenSubagentChat = useCallback(async (
     sessionKey: string,
@@ -1031,13 +1174,13 @@ function Shell({
   const onSelectSidebarTab = useCallback((tabKey: string) => {
     const tab = workbenchTab(workbenchState, tabKey);
     if (!tab) return;
-    const visiblePaneKeys = tab.paneKeys.filter((key) => nativeSessionKeys.has(key) && sessionsByKey.has(key));
+    const visiblePaneKeys = tab.paneKeys.filter((key) => isFilesPane(key) || (nativeSessionKeys.has(key) && sessionsByKey.has(key)));
     const rememberedPaneKey = lastActivePaneByTabRef.current.get(tabKey);
     const paneKey = rememberedPaneKey && visiblePaneKeys.includes(rememberedPaneKey)
       ? rememberedPaneKey
       : visiblePaneKeys[0];
-    if (paneKey) onSelectChat(paneKey);
-  }, [nativeSessionKeys, sessionsByKey, onSelectChat, workbenchState]);
+    if (paneKey) focusWorkbenchPane(paneKey);
+  }, [nativeSessionKeys, sessionsByKey, focusWorkbenchPane, workbenchState]);
 
   const onCreateWorkbenchTab = useCallback(async (paneKey: string) => {
     const anchor = sessionsByKey.get(paneKey);
@@ -1241,6 +1384,13 @@ function Shell({
           activeTemporaryKey={activeTemporarySession?.key}
           visibleSessionKeys={visibleSessionKeys}
           groupPanes={workbenchPaneSessions.flatMap(session => sessionIntelligence.byKey.get(session.key) ?? [])}
+          filesWorkspaces={Object.entries(workbenchState.tabs).flatMap(([key, tab]) => {
+            if (!tab.paneKeys.length || !tab.paneKeys.every(isFilesPane)) return [];
+            const descriptor = tab.filePanes?.[tab.paneKeys[0]];
+            const source = descriptor?.sourceSessionKey && fileSources.get(descriptor.sourceSessionKey);
+            return [{ key, title: tab.title ?? (source && source.projectName ? `${filesTitle} · ${source.projectName}` : filesTitle),
+              select: () => onSelectSidebarTab(key) }];
+          })}
           theme={theme}
           hostChromeInset={showHostChrome}
           availableUpdate={availableUpdate}
@@ -1350,6 +1500,12 @@ function Shell({
                             }))
                         : undefined}
                       onActivatePane={onActivateWorkbenchPane}
+                      onOpenFiles={paneChromeEnabled ? onOpenFilesPane : undefined}
+                      minimizedPaneKeys={activeTabState?.minimizedPaneKeys}
+                      maximizedPaneKey={maximizedPane?.tab === activeTabKey ? maximizedPane?.key : undefined}
+                      onMinimizePane={activeTabKey?.startsWith("temp:") ? undefined : onMinimizePane}
+                      onRestorePane={onActivateWorkbenchPane}
+                      onMaximizePane={onMaximizePane}
                       onAddPane={onAddPane}
                       onAttachPane={onAttachExistingPane}
                       onDetachPane={onDetachActiveWorkbenchPane}
@@ -1372,6 +1528,11 @@ function Shell({
                         ));
                       }}
                       renderPane={(pane, context) => {
+                        if (isFilesPane(pane.key) && paneChromeEnabled) {
+                          return <FilesPane paneKey={pane.key} store={filePreviewStore} sources={sourcesForFilesPane(pane.key)}
+                            active={context.active} onClosePane={() => onDetachActiveWorkbenchPane(pane.key)}
+                            onOpenFile={(path, source) => openWorkspaceFile(source, path, false, pane.key)} />;
+                        }
                         if (!paneChromeEnabled) {
                           return (
                             <ThreadShell
@@ -1387,6 +1548,8 @@ function Shell({
                               temporaryChatIds={temporaryChatIds}
                               messageCache={threadMessageCache}
                               filePreviewStore={filePreviewStore}
+                              onOpenWorkspaceFile={activeSession && fileSources.has(activeSession.key)
+                                ? path => openWorkspaceFile(fileSources.get(activeSession.key)!, path) : undefined}
                               draftStore={draftStore}
                               temporaryChatEnabled={temporaryChatEnabled}
                               onTemporaryChatEnabledChange={
@@ -1486,6 +1649,10 @@ function Shell({
                             temporaryChatIds={temporaryChatIds}
                             messageCache={threadMessageCache}
                             filePreviewStore={filePreviewStore}
+                            onOpenWorkspaceFile={fileSources.has(paneSession.key)
+                              ? path => openWorkspaceFile(fileSources.get(paneSession.key)!, path) : undefined}
+                            temporary={Boolean(temporarySessions[paneSession.key])}
+                            temporaryReadOnly={disconnectedTemporaryKeys.has(paneSession.key)}
                             draftStore={draftStore}
                             onToggleSidebar={() => onOpenOverview()}
                             onCreateChat={onCreateChat}
@@ -1503,8 +1670,6 @@ function Shell({
                             actionsPortalTarget={topBarThreadActionsHost}
                             goalPortalTarget={topBarGoalHost}
                             headerActive={chatVisible && context.active}
-                            composerPortalTarget={context.composerPortalTarget}
-                            composerTargetControl={context.composerTargetControl}
                             navigationFrame={context.navigationFrame}
                             composerActive={chatVisible && context.active}
                             onNavigationFocus={chatVisible && context.active && composerFocusTarget === pane.key ? consumeComposerFocus : undefined}

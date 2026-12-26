@@ -2672,6 +2672,15 @@
     "resize": "파일 미리보기 크기 조절",
     "truncated": "파일이 커서 미리보기가 잘렸습니다."
   },
+  "filesPane": {
+    "projectFiles": "프로젝트 파일",
+    "showReader": "파일로 돌아가기",
+    "refresh": "새로고침",
+    "emptyDirectory": "이 폴더는 비어 있습니다.",
+    "truncated": "일부 파일과 폴더가 표시되지 않습니다.",
+    "unavailable": "파일 목록을 표시할 수 없습니다.",
+    "temporaryListing": "임시 채팅에서는 파일을 탐색할 수 없습니다."
+  },
   "code": {
     "fallbackLanguage": "코드",
     "copyAria": "코드 복사",
@@ -2692,6 +2701,7 @@
     "layout": "레이아웃",
     "addPane": "창 추가",
     "paneLimit": "최대 {{count}}개 창",
+    "openFilesInNewTab": "작업공간의 새 탭에서 열기",
     "movePane": "{{title}} 창 이동",
     "movePaneHint": "드래그하여 이동. 방향키로도 이동 가능",
     "resizePaneBoundary": "창 경계 {{index}} 크기 조절",

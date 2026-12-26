@@ -36,6 +36,17 @@ export interface WorkspacesPayload {
 type SidebarDensity = "comfortable" | "compact";
 type SidebarSortMode = "updated_desc" | "created_desc" | "title_asc" | "manual";
 export type WorkbenchLayout = "columns" | "rows" | "grid" | "bsp" | "main-stack";
+export type WorkbenchFilesPaneKey = `files:${string}`;
+
+export interface WorkbenchFilesPaneDescriptor {
+  kind: "files";
+  /** Restore hint only: file requests must revalidate this session's access. */
+  sourceSessionKey?: string;
+}
+
+export type WorkbenchPaneDescriptor =
+  | { kind: "conversation"; sessionKey: string }
+  | WorkbenchFilesPaneDescriptor;
 
 export interface WorkbenchTabState {
   explicit: boolean;
@@ -44,6 +55,9 @@ export interface WorkbenchTabState {
   layoutPaneKeys: string[];
   layout: WorkbenchLayout;
   splitRatios: number[];
+  /** Only non-chat descriptors are stored; legacy chat IDs are their session keys. */
+  filePanes?: Record<string, WorkbenchFilesPaneDescriptor>;
+  minimizedPaneKeys?: string[];
 }
 
 export interface WorkbenchState {

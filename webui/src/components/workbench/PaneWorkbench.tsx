@@ -1,8 +1,11 @@
 import {
-  Check,
-  ChevronRight,
   Columns2,
+  FolderOpen,
   Grid2X2,
+  Maximize2,
+  MessageSquare,
+  Minimize2,
+  Minus,
   PanelLeft,
   PanelsTopLeft,
   Plus,
@@ -46,7 +49,6 @@ import {
   type WorkbenchResizeHandle,
 } from "@/components/workbench/workbench-layout";
 import type { WorkbenchLayout } from "@/components/workbench/workbench-model";
-import { SessionHandleLabel } from "@/components/SessionHandleLabel";
 import type { SessionHandle } from "@/lib/types";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { cn } from "@/lib/utils";
@@ -55,6 +57,7 @@ export interface WorkbenchPane {
   key: string;
   reactKey?: string;
   title: string;
+  kind?: "conversation" | "files";
   handle?: SessionHandle | null;
 }
 
@@ -69,8 +72,10 @@ interface PaneRenderContext {
   active: boolean;
   multiplePanes: boolean;
   headerPortalTarget: HTMLElement | null | undefined;
-  composerPortalTarget: HTMLElement | null | undefined;
-  composerTargetControl?: ReactNode;
+  /** @deprecated Composers are inline. Remove this when App no longer reads it. */
+  composerPortalTarget?: undefined;
+  /** @deprecated Each composer sends only to its own conversation. */
+  composerTargetControl?: undefined;
   navigationFrame: HTMLElement | null | undefined;
   headerActions: ReactNode;
 }
@@ -85,8 +90,15 @@ interface PaneWorkbenchProps {
   addPaneDisabled?: boolean;
   addPaneDisabledLabel?: string;
   attachableTopics?: readonly AttachableWorkbenchTopic[];
+  minimizedPaneKeys?: readonly string[];
+  maximizedPaneKey?: string | null;
   onActivatePane: (key: string) => void;
+  onMinimizePane?: (key: string) => void;
+  onRestorePane?: (key: string) => void;
+  /** Toggle between a maximized pane and the tiled layout. */
+  onMaximizePane?: (key: string) => void;
   onAddPane: () => void;
+  onOpenFiles?: (another: boolean) => void;
   onAttachPane?: (key: string) => void;
   onDetachPane?: (key: string) => void;
   onLayoutChange: (layout: WorkbenchLayout) => void;
@@ -99,6 +111,7 @@ interface PaneWorkbenchProps {
 const LAYOUT_MOTION_DURATION_MS = 260;
 const LAYOUT_MOTION_EASING = "cubic-bezier(0.2, 0, 0, 1)";
 const EMPTY_SPLIT_RATIOS: number[] = [];
+const EMPTY_PANE_KEYS: readonly string[] = [];
 const IGNORE_SPLIT_RATIO_CHANGE = () => {};
 
 const LAYOUT_CONTROLS: Array<{
@@ -229,23 +242,23 @@ function HeaderIconButton({
   disabledLabel?: string;
   icon: IconComponent;
   label: string;
-  onClick: () => void;
+  onClick?: () => void;
 }) {
   return (
     <HoverHint content={disabled ? disabledLabel ?? label : label} side="bottom">
-        <span className="inline-flex">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            disabled={disabled}
-            aria-label={label}
-            onClick={onClick}
-            className="host-no-drag h-8 w-8 shrink-0 rounded-full text-muted-foreground/85 hover:text-foreground"
-          >
-            <Icon className="h-4 w-4" aria-hidden />
-          </Button>
-        </span>
+      <span className="inline-flex">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          disabled={disabled}
+          aria-label={label}
+          onClick={onClick}
+          className="host-no-drag h-8 w-8 shrink-0 rounded-full text-muted-foreground/85 hover:text-foreground"
+        >
+          <Icon className="h-4 w-4" aria-hidden />
+        </Button>
+      </span>
     </HoverHint>
   );
 }
@@ -260,8 +273,14 @@ export function PaneWorkbench({
   addPaneDisabled = false,
   addPaneDisabledLabel,
   attachableTopics,
+  minimizedPaneKeys = EMPTY_PANE_KEYS,
+  maximizedPaneKey,
   onActivatePane,
+  onMinimizePane,
+  onRestorePane = onActivatePane,
+  onMaximizePane,
   onAddPane,
+  onOpenFiles,
   onAttachPane,
   onDetachPane,
   onLayoutChange,
@@ -272,15 +291,11 @@ export function PaneWorkbench({
 }: PaneWorkbenchProps) {
   const { t } = useTranslation();
   const compact = useMediaQuery("(max-width: 767px)");
-  const sharedComposer = chrome && panes.length > 1;
   const [headerPortalTarget, setHeaderPortalTarget] = useState<HTMLElement | null>(null);
-  const [composerPortalTarget, setComposerPortalTarget] = useState<HTMLElement | null>(null);
   const [navigationFrame, setNavigationFrame] = useState<HTMLElement | null>(null);
-  const [targetMenuOpen, setTargetMenuOpen] = useState(false);
   const suppressLayoutFocusRef = useRef(false);
   const suppressAddPaneFocusRef = useRef(false);
   const gridRef = useRef<HTMLDivElement | null>(null);
-  const footerRef = useRef<HTMLElement>(null);
   const [gridWidth, setGridWidth] = useState(0);
   useLayoutEffect(() => {
     const grid = gridRef.current;
@@ -291,16 +306,6 @@ export function PaneWorkbench({
     observer.observe(grid);
     return () => observer.disconnect();
   }, []);
-  useLayoutEffect(() => {
-    const grid = gridRef.current;
-    const footer = footerRef.current;
-    if (!grid || !footer || typeof ResizeObserver === "undefined") return;
-    const sync = () => grid.style.setProperty("--pane-composer-overlap", `${footer.offsetHeight}px`);
-    sync();
-    const observer = new ResizeObserver(sync);
-    observer.observe(footer);
-    return () => { observer.disconnect(); grid.style.removeProperty("--pane-composer-overlap"); };
-  }, [sharedComposer]);
   const paneRefs = useRef(new Map<string, HTMLElement>());
   const previousLayout = useRef<PaneMeasurements | null>(null);
   const animationsRef = useRef(new Map<string, Animation>());
@@ -325,7 +330,7 @@ export function PaneWorkbench({
     paneKey: string;
     startX: number;
     startY: number;
-    slotRects: DOMRect[];
+    slots: Map<string, DOMRect>;
     started: boolean;
   } | null>(null);
   const [draggingPaneKey, setDraggingPaneKey] = useState<string | null>(null);
@@ -338,12 +343,18 @@ export function PaneWorkbench({
       ...panes.filter((pane) => !previewPaneKeys.includes(pane.key)),
     ];
   }, [panes, previewPaneKeys]);
-  const displayedPanes = useMemo(() => {
-    if (!compact) return orderedPanes;
-    const activePane = orderedPanes.find((pane) => pane.key === activePaneKey)
-      ?? orderedPanes[0];
-    return activePane ? [activePane] : [];
-  }, [activePaneKey, compact, orderedPanes]);
+  const minimized = useMemo(() => new Set(chrome ? minimizedPaneKeys : undefined), [chrome, minimizedPaneKeys]);
+  const unminimizedPanes = orderedPanes.filter((pane) => !minimized.has(pane.key));
+  const availablePanes = unminimizedPanes.length ? unminimizedPanes : orderedPanes;
+  const maximizedPane = chrome && !compact
+    ? availablePanes.find((pane) => pane.key === maximizedPaneKey)
+    : undefined;
+  const preferredPane = availablePanes.find((pane) => pane.key === activePaneKey) ?? availablePanes[0];
+  const displayedPanes = maximizedPane ? [maximizedPane]
+    : compact && preferredPane ? [preferredPane]
+      : availablePanes;
+  const displayedPaneIndexes = new Map(displayedPanes.map((pane, index) => [pane.key, index]));
+  const activePane = maximizedPane ?? preferredPane;
   const multiplePanes = displayedPanes.length > 1;
   const paneOrder = displayedPanes.map((pane) => pane.key).join("\u0000");
 
@@ -412,14 +423,17 @@ export function PaneWorkbench({
   }, []);
 
   const activatePane = useCallback((key: string, target: EventTarget | null) => {
-    if (key === activePaneKey || isPaneAction(target)) return;
+    if (key === activePane?.key || isPaneAction(target)) return;
     captureLayout();
     onActivatePane(key);
-  }, [activePaneKey, captureLayout, onActivatePane]);
+  }, [activePane?.key, captureLayout, onActivatePane]);
 
-  const applyPaneOrder = useCallback((paneKey: string, targetKey: string) => {
-    const next = movePaneToSlot(previewPaneKeysRef.current, paneKey, targetKey);
-    if (next.every((key, index) => previewPaneKeysRef.current[index] === key)) return;
+  const applyPaneOrder = useCallback((paneKey: string, targetKey: string, visibleKeys: ReadonlyMap<string, DOMRect>) => {
+    const order = previewPaneKeysRef.current;
+    const visibleOrder = movePaneToSlot(order.filter((key) => visibleKeys.has(key)), paneKey, targetKey);
+    let nextVisible = 0;
+    const next = order.map((key) => visibleKeys.has(key) ? visibleOrder[nextVisible++] : key);
+    if (next.every((key, index) => order[index] === key)) return;
     captureLayout();
     previewPaneKeysRef.current = next;
     setPreviewPaneKeys(next);
@@ -430,20 +444,20 @@ export function PaneWorkbench({
     paneKey: string,
     event: ReactPointerEvent<HTMLButtonElement>,
   ) => {
-    if (event.button !== 0 || compact || panes.length < 2) return;
-    const paneRects = measurePanes().byKey;
+    if (event.button !== 0 || !multiplePanes) return;
     dragGestureRef.current = {
       pointerId: event.pointerId,
       paneKey,
       startX: event.clientX,
       startY: event.clientY,
-      slotRects: previewPaneKeysRef.current
-        .map((key) => paneRects.get(key))
-        .filter((rect): rect is DOMRect => rect !== undefined),
+      slots: new Map(previewPaneKeysRef.current.flatMap((key) => {
+        const pane = paneRefs.current.get(key);
+        return pane && !pane.hidden ? [[key, pane.getBoundingClientRect()] as const] : [];
+      })),
       started: false,
     };
     setDraggingPaneKey(paneKey);
-  }, [compact, measurePanes, panes.length]);
+  }, [multiplePanes]);
 
   const handleMovePointerMove = useCallback((event: globalThis.PointerEvent) => {
     const gesture = dragGestureRef.current;
@@ -457,11 +471,10 @@ export function PaneWorkbench({
       gesture.started = true;
     }
     event.preventDefault();
-    const targetIndex = paneSlotAtPoint(gesture.slotRects, event.clientX, event.clientY);
-    const targetKey = targetIndex === null
-      ? null
-      : previewPaneKeysRef.current[targetIndex] ?? null;
-    if (targetKey) applyPaneOrder(gesture.paneKey, targetKey);
+    const targetIndex = paneSlotAtPoint([...gesture.slots.values()], event.clientX, event.clientY);
+    const visibleOrder = previewPaneKeysRef.current.filter((key) => gesture.slots.has(key));
+    const targetKey = targetIndex === null ? undefined : visibleOrder[targetIndex];
+    if (targetKey) applyPaneOrder(gesture.paneKey, targetKey, gesture.slots);
   }, [applyPaneOrder]);
 
   const finishMoveGesture = useCallback(() => {
@@ -515,10 +528,11 @@ export function PaneWorkbench({
       }
     })();
     if (!direction) return;
-    const targetKey = paneInDirection(measurePanes().byKey, paneKey, direction);
+    const visibleRects = measurePanes().byKey;
+    const targetKey = paneInDirection(visibleRects, paneKey, direction);
     if (!targetKey) return;
     event.preventDefault();
-    applyPaneOrder(paneKey, targetKey);
+    applyPaneOrder(paneKey, targetKey, visibleRects);
   }, [applyPaneOrder, measurePanes]);
 
   const MIN_COLUMN_WIDTH_PX = 360;
@@ -644,12 +658,51 @@ export function PaneWorkbench({
   const gridStyle = layoutGeometry.gridStyle;
   const currentLayout = LAYOUT_CONTROLS.find((control) => control.layout === effectiveLayout)
     ?? LAYOUT_CONTROLS[0];
-  const headerActions = chrome && !compact ? (
-    <div
-      data-workbench-pane-action
-      className="host-no-drag flex items-center gap-0.5"
-    >
-      {showLayoutControl ? (
+  const filesPresent = orderedPanes.some((pane) => pane.kind === "files");
+  const restorePanes = orderedPanes.filter((pane) => minimized.has(pane.key));
+  const attachTopics = onAttachPane ? attachableTopics ?? [] : [];
+  const localToolbar = chrome && (compact || activePane?.kind === "files");
+  const addMenuDisabled = addPaneDisabled && !(onOpenFiles && filesPresent);
+  const menuClassName = "zen-no-scrollbar max-h-[min(var(--radix-dropdown-menu-content-available-height),22rem)] w-64";
+  const headerActions = chrome ? (
+    <div data-workbench-pane-action className="host-no-drag flex min-w-0 items-center gap-0.5">
+      {compact && orderedPanes.length > 1 ? (
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={t("workbench.paneSwitcher", { defaultValue: "Switch pane" })}
+              className="host-no-drag h-8 w-8 shrink-0 rounded-full text-muted-foreground/85 hover:text-foreground"
+            >
+              <PanelsTopLeft className="h-4 w-4" aria-hidden />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className={menuClassName}>
+            <DropdownMenuRadioGroup
+              value={activePane?.key}
+              onValueChange={(key) => {
+                if (key === activePane?.key) return;
+                captureLayout();
+                if (minimized.has(key)) onRestorePane(key);
+                else onActivatePane(key);
+              }}
+            >
+              {orderedPanes.map((pane) => {
+                const Icon = pane.kind === "files" ? FolderOpen : MessageSquare;
+                return (
+                  <DropdownMenuRadioItem key={pane.key} value={pane.key} className="gap-2">
+                    <Icon aria-hidden />
+                    <span className="min-w-0 truncate">{pane.title}</span>
+                  </DropdownMenuRadioItem>
+                );
+              })}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : null}
+      {!compact && showLayoutControl && !maximizedPane ? (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button
@@ -714,7 +767,7 @@ export function PaneWorkbench({
           </DropdownMenuContent>
         </DropdownMenu>
       ) : null}
-      {attachableTopics && attachableTopics.length > 0 && onAttachPane && !addPaneDisabled ? (
+      {!addMenuDisabled ? (
         <DropdownMenu modal={false}>
           <HoverHint content={t("workbench.addPane", { defaultValue: "Add pane" })} side="bottom">
             <DropdownMenuTrigger asChild>
@@ -732,7 +785,7 @@ export function PaneWorkbench({
           </HoverHint>
           <DropdownMenuContent
             align="end"
-            className="zen-no-scrollbar max-h-[min(var(--radix-dropdown-menu-content-available-height),22rem)] w-64"
+            className={menuClassName}
             onCloseAutoFocus={(event) => {
               if (suppressAddPaneFocusRef.current) {
                 suppressAddPaneFocusRef.current = false;
@@ -741,6 +794,7 @@ export function PaneWorkbench({
             }}
           >
             <DropdownMenuItem
+              disabled={addPaneDisabled}
               data-testid="workbench-add-blank-pane"
               onSelect={() => {
                 suppressAddPaneFocusRef.current = true;
@@ -748,178 +802,131 @@ export function PaneWorkbench({
                 onAddPane();
               }}
             >
-              <Plus className="h-3.5 w-3.5 shrink-0" aria-hidden />
-              <span>{t("workbench.newBlankPane", { defaultValue: "New blank pane" })}</span>
+              <MessageSquare className="h-3.5 w-3.5 shrink-0" aria-hidden />
+              <span>{t("workbench.newConversation", { defaultValue: "New conversation" })}</span>
             </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuLabel className="px-2 py-1 text-[11px] font-medium text-muted-foreground/80">
-              {t("workbench.attachExisting", { defaultValue: "Add existing topic" })}
-            </DropdownMenuLabel>
-            {attachableTopics.map((topic) => (
-              <DropdownMenuItem
-                key={topic.key}
-                data-testid={`workbench-attach-topic-${topic.key}`}
-                onSelect={() => {
-                  suppressAddPaneFocusRef.current = true;
+            {onOpenFiles ? (
+              <>
+                <DropdownMenuItem onSelect={() => {
                   captureLayout();
-                  onAttachPane(topic.key);
-                }}
-                className="justify-between gap-2"
-              >
-                <span className="min-w-0 flex-1 truncate">{topic.title}</span>
-                {topic.projectName ? (
-                  <span className="max-w-[5.5rem] shrink-0 truncate text-[11px] text-muted-foreground/65">
-                    {topic.projectName}
-                  </span>
+                  onOpenFiles(false);
+                }}>
+                  <FolderOpen className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                  <span>{t("previewTabs.files", { defaultValue: "Files" })}</span>
+                </DropdownMenuItem>
+                {filesPresent ? (
+                  <DropdownMenuItem disabled={addPaneDisabled} onSelect={() => {
+                    captureLayout();
+                    onOpenFiles(true);
+                  }}>
+                    <FolderOpen className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                    <span>{t("workbench.openAnotherFilesPane", { defaultValue: "Open another Files pane" })}</span>
+                  </DropdownMenuItem>
                 ) : null}
-              </DropdownMenuItem>
-            ))}
+              </>
+            ) : null}
+            {addPaneDisabled && addPaneDisabledLabel ? (
+              <DropdownMenuLabel>{addPaneDisabledLabel}</DropdownMenuLabel>
+            ) : null}
+            {attachTopics.length > 0 ? (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuLabel className="px-2 py-1 text-[11px] font-medium text-muted-foreground/80">
+                  {t("workbench.attachExisting", { defaultValue: "Add existing topic" })}
+                </DropdownMenuLabel>
+                {attachTopics.map((topic) => (
+                  <DropdownMenuItem
+                    key={topic.key}
+                    disabled={addPaneDisabled}
+                    data-testid={`workbench-attach-topic-${topic.key}`}
+                    onSelect={() => {
+                      suppressAddPaneFocusRef.current = true;
+                      captureLayout();
+                      onAttachPane?.(topic.key);
+                    }}
+                    className="justify-between gap-2"
+                  >
+                    <span className="min-w-0 flex-1 truncate">{topic.title}</span>
+                    {topic.projectName ? (
+                      <span className="max-w-[5.5rem] shrink-0 truncate text-[11px] text-muted-foreground/65">
+                        {topic.projectName}
+                      </span>
+                    ) : null}
+                  </DropdownMenuItem>
+                ))}
+              </>
+            ) : null}
           </DropdownMenuContent>
         </DropdownMenu>
       ) : (
         <HeaderIconButton
-          disabled={addPaneDisabled}
+          disabled
           disabledLabel={addPaneDisabledLabel}
           icon={Plus}
           label={t("workbench.addPane", { defaultValue: "Add pane" })}
-          onClick={() => {
-            captureLayout();
-            onAddPane();
-          }}
         />
       )}
+      {!compact && restorePanes.length > 0 ? (
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              aria-label={t("workbench.minimizedPanes", { defaultValue: "Minimized panes" })}
+              className="host-no-drag h-8 w-8 shrink-0 rounded-full text-muted-foreground/85 hover:text-foreground"
+            >
+              <PanelsTopLeft className="h-4 w-4" aria-hidden />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className={menuClassName}>
+            {restorePanes.map((pane) => (
+              <DropdownMenuItem key={pane.key} onSelect={() => {
+                captureLayout();
+                onRestorePane(pane.key);
+              }}>
+                <span className="min-w-0 truncate">
+                  {t("workbench.restorePaneNamed", { defaultValue: "Restore {{title}} pane", title: pane.title })}
+                </span>
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : null}
+      {!compact && activePane && unminimizedPanes.length > 1 && onMinimizePane ? (
+        <HeaderIconButton
+          icon={Minus}
+          label={t("workbench.minimizePaneNamed", { defaultValue: "Minimize {{title}} pane", title: activePane.title })}
+          onClick={() => {
+            captureLayout();
+            onMinimizePane(activePane.key);
+          }}
+        />
+      ) : null}
+      {!compact && activePane && (maximizedPane || multiplePanes) && onMaximizePane ? (
+        <HeaderIconButton
+          icon={maximizedPane ? Minimize2 : Maximize2}
+          label={maximizedPane
+            ? t("workbench.restorePaneLayout", { defaultValue: "Restore pane layout" })
+            : t("workbench.maximizePaneNamed", { defaultValue: "Maximize {{title}} pane", title: activePane.title })}
+          onClick={() => {
+            captureLayout();
+            onMaximizePane(activePane.key);
+          }}
+        />
+      ) : null}
+      {activePane && onDetachPane && (activePane.kind === "files" || showLayoutControl || orderedPanes.length > 1) ? (
+        <HeaderIconButton
+          icon={X}
+          label={t("workbench.closePaneNamed", { defaultValue: "Close {{title}} pane", title: activePane.title })}
+          onClick={() => {
+            captureLayout();
+            onDetachPane(activePane.key);
+          }}
+        />
+      ) : null}
     </div>
   ) : null;
-
-  const activePaneForTarget = multiplePanes
-    ? (orderedPanes.find((pane) => pane.key === activePaneKey) ?? orderedPanes[0])
-    : null;
-  const composerTargetControl = activePaneForTarget ? (
-    <DropdownMenu open={targetMenuOpen} onOpenChange={setTargetMenuOpen} modal={false}>
-      <HoverHint content={activePaneForTarget.title} side="top" enabled={Boolean(activePaneForTarget.handle) && !targetMenuOpen}>
-        <DropdownMenuTrigger asChild>
-          <button
-            type="button"
-            data-testid="workbench-composer-target"
-            aria-label={t("workbench.switchSendTarget", {
-              defaultValue: "Switch target pane: {{title}}",
-              title: activePaneForTarget.title,
-            })}
-            className={cn(
-              "host-no-drag touch-target inline-flex h-7 min-w-0 max-w-[12rem] shrink items-center gap-1 rounded-md px-1.5 text-[12px] font-medium outline-none transition-colors motion-reduce:transition-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring sm:h-8",
-              targetMenuOpen ? "text-foreground" : "text-muted-foreground",
-            )}
-          >
-            <BlurMorph
-              contentKey={activePaneForTarget.key}
-              variant="text"
-              className="inline-flex min-w-0 items-center gap-1"
-            >
-              {activePaneForTarget.handle ? (
-                <span className="shrink-0 text-[12px]">
-                  <SessionHandleLabel id={activePaneForTarget.handle.id}>
-                    @{activePaneForTarget.handle.name}
-                  </SessionHandleLabel>
-                </span>
-              ) : (
-                <>
-                  <Columns2 className="h-3.5 w-3.5 shrink-0 opacity-75" aria-hidden />
-                  <span className="min-w-0 truncate">{activePaneForTarget.title}</span>
-                </>
-              )}
-            </BlurMorph>
-            <ChevronRight
-              className={cn(
-                "h-3 w-3 shrink-0 text-muted-foreground/70 transition-transform duration-150 ease-out motion-reduce:transition-none",
-                targetMenuOpen && "-rotate-90",
-              )}
-              aria-hidden
-            />
-          </button>
-        </DropdownMenuTrigger>
-      </HoverHint>
-      <DropdownMenuContent align="start" side="top" sideOffset={8} className="w-64">
-        {orderedPanes.map((pane) => {
-          const isCurrent = pane.key === activePaneForTarget.key;
-          const handleDetach = () => {
-            if (!onDetachPane) return;
-            setTargetMenuOpen(false);
-            captureLayout();
-            onDetachPane(pane.key);
-          };
-          return (
-            <div key={pane.key} className="flex items-center gap-1">
-              <DropdownMenuItem
-                onSelect={() => {
-                  if (!isCurrent) {
-                    captureLayout();
-                    onActivatePane(pane.key);
-                  }
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === "ArrowRight") {
-                    const secondary = event.currentTarget.parentElement?.querySelector<HTMLButtonElement>("[data-menu-row-action]");
-                    if (secondary) {
-                      event.preventDefault();
-                      event.stopPropagation();
-                      secondary.focus();
-                    }
-                  }
-                }}
-                className={cn("min-w-0 flex-1 gap-2", isCurrent && "font-medium text-foreground")}
-              >
-                {pane.handle ? (
-                  <span className="shrink-0 text-[11px]">
-                    <SessionHandleLabel id={pane.handle.id}>
-                      @{pane.handle.name}
-                    </SessionHandleLabel>
-                  </span>
-                ) : null}
-                <span className="min-w-0 flex-1 truncate">{pane.title}</span>
-                {isCurrent ? <Check className="h-3.5 w-3.5 shrink-0 text-foreground/85" aria-hidden /> : null}
-              </DropdownMenuItem>
-              {onDetachPane ? (
-                <button
-                  type="button"
-                  tabIndex={-1}
-                  data-menu-row-action=""
-                  aria-label={t("workbench.detachPaneNamed", { defaultValue: "Remove {{title}} from split", title: pane.title })}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    handleDetach();
-                  }}
-                  onKeyDown={(event) => {
-                    if (event.key === "ArrowLeft") {
-                      event.preventDefault();
-                      event.stopPropagation();
-                      event.currentTarget.parentElement?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
-                    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-                      const menu = event.currentTarget.closest<HTMLElement>('[role="menu"]');
-                      const items = Array.from(menu?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([data-disabled])') ?? []);
-                      const current = event.currentTarget.parentElement?.querySelector<HTMLElement>('[role="menuitem"]');
-                      const index = current ? items.indexOf(current) : -1;
-                      if (items.length && index >= 0) {
-                        event.preventDefault();
-                        event.stopPropagation();
-                        items[(index + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
-                      }
-                    } else if (event.key === "Enter" || event.key === " ") {
-                      event.preventDefault();
-                      event.stopPropagation();
-                      handleDetach();
-                    }
-                  }}
-                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground focus-visible:bg-foreground/[0.08] focus-visible:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <X className="h-3.5 w-3.5" aria-hidden />
-                </button>
-              ) : null}
-            </div>
-          );
-        })}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  ) : undefined;
 
   return (
     <section
@@ -941,7 +948,16 @@ export function PaneWorkbench({
             />
           </header>
         ) : null}
-        <div className={cn("workbench-body relative z-0 min-h-0 flex-1", multiplePanes && "workbench-split-clear")}>
+        {localToolbar ? (
+          <div className="relative z-10 mt-[var(--topbar-overlay-inset,0px)] flex shrink-0 justify-end px-3">
+            {headerActions}
+          </div>
+        ) : null}
+        <div className={cn(
+          "workbench-body relative z-0 min-h-0 flex-1",
+          multiplePanes && !localToolbar && "workbench-split-clear",
+          localToolbar && "[--sidebar-top-inset:0px]",
+        )}>
           <div
             ref={gridRef}
             data-theme-surface
@@ -949,14 +965,17 @@ export function PaneWorkbench({
             data-layout={layout}
             data-effective-layout={effectiveLayout}
             className={cn(
-              "grid h-full min-h-0 min-w-0 bg-background",
-              !sharedComposer && "overflow-hidden",
+              "grid h-full min-h-0 min-w-0 overflow-hidden bg-background",
               chrome && multiplePanes && "gap-px",
             )}
             style={gridStyle}
           >
-            {displayedPanes.map((pane, index) => {
-              const active = pane.key === activePaneKey;
+            {/* On desktop keep shelved panes mounted in their keyed positions to preserve local state.
+                Compact grids still have only one pane, using the existing draft store on switches. */}
+            {(compact ? displayedPanes : orderedPanes).map((pane) => {
+              const index = displayedPaneIndexes.get(pane.key);
+              const visible = index !== undefined;
+              const active = pane.key === activePane?.key;
 
               return (
                 <section
@@ -966,6 +985,7 @@ export function PaneWorkbench({
                     else paneRefs.current.delete(pane.key);
                   }}
                   aria-label={pane.title}
+                  hidden={!visible}
                   data-theme-surface
                   data-active={active ? "true" : "false"}
                   data-dragging={draggingPaneKey === pane.key ? "true" : undefined}
@@ -973,23 +993,22 @@ export function PaneWorkbench({
                   onPointerDownCapture={(event) => activatePane(pane.key, event.target)}
                   onFocusCapture={(event) => activatePane(pane.key, event.target)}
                   className={cn(
-                    "workbench-pane relative flex min-h-0 min-w-0 overflow-hidden bg-background",
+                    "workbench-pane relative min-h-0 min-w-0 overflow-hidden bg-background",
+                    visible && "flex",
                     chrome && multiplePanes && "shadow-[1px_0,0_1px] shadow-border/[0.55] transition-[background-color,scale] duration-200 motion-reduce:transition-none",
                     chrome && multiplePanes && !active
                       && "bg-foreground/[0.024] dark:bg-black/[0.16] [&>:not([data-workbench-move-handle])]:opacity-[0.76] hover:[&>:not([data-workbench-move-handle])]:opacity-95 [&>:not([data-workbench-move-handle])]:transition-opacity [&>:not([data-workbench-move-handle])]:duration-200",
                   )}
-                  style={layoutGeometry.paneStyles[index]}
+                  style={index === undefined ? undefined : layoutGeometry.paneStyles[index]}
                 >
                   {renderPane(pane, {
                     active,
                     multiplePanes,
                     headerPortalTarget: chrome && !hideHeaderHost && multiplePanes ? headerPortalTarget : undefined,
-                    composerPortalTarget: sharedComposer ? composerPortalTarget : undefined,
-                    composerTargetControl: active ? composerTargetControl : undefined,
-                    navigationFrame: displayedPanes.length === 1 ? navigationFrame : undefined,
-                    headerActions,
+                    navigationFrame: visible && !multiplePanes ? navigationFrame : undefined,
+                    headerActions: active && !localToolbar ? headerActions : null,
                   })}
-                  {chrome && panes.length > 1 && !compact ? (
+                  {chrome && visible && multiplePanes ? (
                     <HoverHint
                       enabled={active}
                       side="top"
@@ -1012,7 +1031,7 @@ export function PaneWorkbench({
                           onPointerDown={(event) => handleMovePointerDown(pane.key, event)}
                           onKeyDown={(event) => handleMoveKeyDown(pane.key, event)}
                           className={cn(
-                            "group/handle host-no-drag absolute bottom-[var(--pane-composer-overlap,0px)] left-1/2 z-30 flex h-6 w-12 -translate-x-1/2 touch-none items-center justify-center rounded-full",
+                            "group/handle host-no-drag absolute bottom-0 left-1/2 z-30 flex h-6 w-12 -translate-x-1/2 touch-none items-center justify-center rounded-full",
                             "cursor-grab focus-visible:outline-none active:cursor-grabbing",
                             "transition-opacity duration-100 motion-reduce:transition-none",
                             active ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0",
@@ -1035,7 +1054,7 @@ export function PaneWorkbench({
               );
             })}
           </div>
-          {chrome && panes.length > 1 && !compact ? layoutGeometry.resizeHandles.map(
+          {chrome && multiplePanes ? layoutGeometry.resizeHandles.map(
             (handle, index) => {
               const ratio = layoutGeometry.splitRatios[handle.ratioIndex] ?? 0.5;
               const vertical = handle.axis === "vertical";
@@ -1103,16 +1122,6 @@ export function PaneWorkbench({
             },
           ) : null}
         </div>
-
-        {sharedComposer ? (
-          <footer ref={footerRef} className="workbench-composer-footer pointer-events-none relative z-20 shrink-0 px-3 pb-[calc(0.25rem+env(safe-area-inset-bottom))] sm:px-4 sm:pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
-            <div
-              ref={setComposerPortalTarget}
-              data-testid="workbench-composer-host"
-              className="pointer-events-auto mx-auto w-full max-w-[58rem]"
-            />
-          </footer>
-        ) : null}
     </section>
   );
 }

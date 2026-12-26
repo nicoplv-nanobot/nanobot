@@ -2672,6 +2672,15 @@
     "resize": "调整文件预览宽度",
     "truncated": "文件较大，当前只显示前半部分预览。"
   },
+  "filesPane": {
+    "projectFiles": "项目文件",
+    "showReader": "返回文件",
+    "refresh": "刷新",
+    "emptyDirectory": "此文件夹为空。",
+    "truncated": "部分文件和文件夹未显示。",
+    "unavailable": "文件列表不可用。",
+    "temporaryListing": "临时聊天中无法浏览文件。"
+  },
   "code": {
     "fallbackLanguage": "代码",
     "copyAria": "复制代码",
@@ -2692,6 +2701,7 @@
     "layout": "布局",
     "addPane": "添加窗格",
     "paneLimit": "最多 {{count}} 个窗格",
+    "openFilesInNewTab": "在工作区的新标签页中打开",
     "movePane": "移动 {{title}} 窗格",
     "movePaneHint": "拖动换位，也可以使用方向键。",
     "resizePaneBoundary": "调整窗格边界 {{index}}",

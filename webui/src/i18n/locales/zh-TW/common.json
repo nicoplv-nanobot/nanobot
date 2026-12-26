@@ -2672,6 +2672,15 @@
     "resize": "調整檔案預覽寬度",
     "truncated": "檔案較大，因此預覽內容已截斷。"
   },
+  "filesPane": {
+    "projectFiles": "專案檔案",
+    "showReader": "返回檔案",
+    "refresh": "重新整理",
+    "emptyDirectory": "此資料夾是空的。",
+    "truncated": "部分檔案和資料夾未顯示。",
+    "unavailable": "檔案清單無法使用。",
+    "temporaryListing": "臨時聊天中無法瀏覽檔案。"
+  },
   "code": {
     "fallbackLanguage": "程式碼",
     "copyAria": "複製程式碼",
@@ -2692,6 +2701,7 @@
     "layout": "佈局",
     "addPane": "新增窗格",
     "paneLimit": "最多 {{count}} 個窗格",
+    "openFilesInNewTab": "在工作區的新分頁中開啟",
     "movePane": "移動 {{title}} 窗格",
     "movePaneHint": "拖曳換位，也可以使用方向鍵",
     "resizePaneBoundary": "調整窗格邊界 {{index}}",

@@ -1,0 +1,15 @@
+.files-pane { container: files-pane / inline-size; }
+.files-pane-layout { display: flex; flex: 1; min-height: 0; min-width: 0; }
+.files-pane-tree { position: relative; display: flex; flex: 0 0 min(36%, 16rem); border-inline-end-width: 1px; }
+.files-pane-tree > div:not([hidden]):last-child { display: flex; }
+.files-pane-refresh { position: absolute; inset-block-start: .25rem; inset-inline-end: .25rem; }
+.files-pane-reader { display: flex; flex: 1; }
+.files-pane-tree-back, .files-pane-tree-return { display: none; }
+.files-pane-layout[data-tree-visible="false"] .files-pane-tree { display: none; }
+@container files-pane (width < 560px) {
+  .files-pane-layout .files-pane-tree { display: flex; flex: 1; border-inline-end-width: 0; }
+  .files-pane-tree-return, .files-pane-tree-back { display: inline-flex; }
+  .files-pane-tree-toggle, .files-pane-layout .files-pane-reader { display: none; }
+  .files-pane-layout[data-compact-reader="true"] .files-pane-tree { display: none; }
+  .files-pane-layout[data-compact-reader="true"] .files-pane-reader { display: flex; }
+}

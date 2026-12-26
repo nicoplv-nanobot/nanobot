@@ -2,17 +2,17 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 
 interface ThreadPaneLayout {
-  composerPortalTarget?: HTMLElement | null;
   composerActive: boolean;
-  multiplePanes: boolean;
   sidebarOpen: boolean;
   contextSidebarHost: HTMLElement | null;
 }
 
 export function useThreadPaneLayout({
-  composerPortalTarget, composerActive, multiplePanes, sidebarOpen, contextSidebarHost,
+  composerActive, sidebarOpen, contextSidebarHost,
 }: ThreadPaneLayout) {
   const [localComposerHost, setLocalComposerHost] = useState<HTMLDivElement | null>(null);
+  // Keep the same form when the local Welcome/Suspense viewport gives way to
+  // the conversation viewport (including during the first send).
   const [composerMount] = useState(() => document.createElement("div"));
   const detachedFocus = useRef<HTMLElement | null>(null);
   const setInlineHost = useCallback((host: HTMLDivElement | null) => {
@@ -22,46 +22,39 @@ export function useThreadPaneLayout({
     }
     setLocalComposerHost(host);
   }, [composerMount]);
-  const inlineComposer = composerPortalTarget === undefined || (!multiplePanes && sidebarOpen && composerActive);
-  const composerDestination = inlineComposer ? localComposerHost : composerPortalTarget;
   useLayoutEffect(() => {
     const previousFocus = detachedFocus.current;
     detachedFocus.current = null;
-    if (!composerDestination) { if (!inlineComposer) composerMount.remove(); return; }
-    if (composerMount.parentElement === composerDestination) return;
+    if (!localComposerHost || composerMount.parentElement === localComposerHost) return;
     const active = document.activeElement === document.body ? previousFocus : document.activeElement;
-    const focused = active instanceof HTMLElement && composerMount.contains(active) ? active : null;
-    const selection = document.getSelection();
-    const range = focused && selection?.rangeCount && composerMount.contains(selection.getRangeAt(0).commonAncestorContainer)
-      ? selection.getRangeAt(0).cloneRange() : null;
-    composerDestination.appendChild(composerMount);
+    const focused = composerActive && active instanceof HTMLElement && composerMount.contains(active) ? active : null;
+    localComposerHost.appendChild(composerMount);
     focused?.focus({ preventScroll: true });
-    if (range && selection) { selection.removeAllRanges(); selection.addRange(range); }
-  }, [composerDestination, composerMount, inlineComposer]);
+  }, [localComposerHost, composerMount, composerActive]);
   useLayoutEffect(() => () => composerMount.remove(), [composerMount]);
 
   const [composerSurface, setComposerSurface] = useState<HTMLDivElement | null>(null);
   const alignSidebar = useCallback(() => {
-    if (!sidebarOpen || !inlineComposer || !contextSidebarHost || !composerSurface) return;
+    if (!sidebarOpen || !contextSidebarHost || !composerSurface) return;
     const inset = Math.max(0, contextSidebarHost.getBoundingClientRect().bottom - composerSurface.getBoundingClientRect().bottom);
     const nextValue = `${inset}px`;
     if (contextSidebarHost.style.getPropertyValue("--sidebar-bottom-inset") !== nextValue) {
       contextSidebarHost.style.setProperty("--sidebar-bottom-inset", nextValue);
     }
-  }, [contextSidebarHost, composerSurface, sidebarOpen, inlineComposer]);
+  }, [contextSidebarHost, composerSurface, sidebarOpen]);
   useLayoutEffect(() => {
-    if (!sidebarOpen || !inlineComposer || !contextSidebarHost || !composerSurface) return;
+    if (!sidebarOpen || !contextSidebarHost || !composerSurface) return;
     alignSidebar();
-    const observer = new ResizeObserver(alignSidebar);
-    observer.observe(contextSidebarHost);
-    observer.observe(composerMount);
-    observer.observe(composerSurface);
-    return () => observer.disconnect();
-  }, [alignSidebar, contextSidebarHost, sidebarOpen, inlineComposer, composerDestination, composerMount, composerSurface]);
-  const inlineComposerHost = useMemo(
-    () => (inlineComposer ? <div ref={setInlineHost} /> : null),
-    [inlineComposer, setInlineHost],
-  );
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(alignSidebar);
+    observer?.observe(contextSidebarHost);
+    observer?.observe(composerMount);
+    observer?.observe(composerSurface);
+    return () => {
+      observer?.disconnect();
+      contextSidebarHost.style.removeProperty("--sidebar-bottom-inset");
+    };
+  }, [alignSidebar, contextSidebarHost, sidebarOpen, localComposerHost, composerMount, composerSurface]);
+  const inlineComposerHost = useMemo(() => <div ref={setInlineHost} />, [setInlineHost]);
   return { composerMount, inlineComposerHost, setComposerSurface, alignSidebar };
 }
 

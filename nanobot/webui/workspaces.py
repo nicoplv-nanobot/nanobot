@@ -238,6 +238,12 @@ class WebUIWorkspaceController:
         self._sessions = session_manager
         self._default_workspace = default_workspace
         self._default_restrict_to_workspace = default_restrict_to_workspace
+        # Legacy sessions have no stored root; do not let a later symlink
+        # redirect transparently change their listing authority.
+        try:
+            self._listing_default_project = default_workspace.expanduser().resolve(strict=False)
+        except (OSError, RuntimeError):
+            self._listing_default_project = None
         self._draft_scopes: OrderedDict[str, WorkspaceScope] = OrderedDict()
         self._scope_locks: weakref.WeakValueDictionary[str, asyncio.Lock] = weakref.WeakValueDictionary()
 
@@ -305,16 +311,20 @@ class WebUIWorkspaceController:
     def scope_for_session_key(self, session_key: str) -> WorkspaceScope:
         return self.existing_scope_for_session_key(session_key) or self.default_scope()
 
-    def existing_scope_for_session_key(self, session_key: str) -> WorkspaceScope | None:
+    def existing_scope_for_session_key(
+        self, session_key: str, *, require_valid_project: bool = False,
+    ) -> WorkspaceScope | None:
         draft = self._draft_scopes.get(session_key)
-        if draft is not None:
+        if draft is not None and not require_valid_project:
             self._draft_scopes.move_to_end(session_key)
             return draft
         if self._sessions is None:
-            return None
+            return draft
         identity = self._sessions.state.peek_identity(session_key)
         if identity is not None and not identity.policy.persist:
-            return self.restricted_default_scope()
+            return None if require_valid_project else self.restricted_default_scope()
+        if draft is not None:
+            return draft
         data = self._sessions.read_session_metadata(session_key)
         if data is None:
             return None
@@ -322,7 +332,43 @@ class WebUIWorkspaceController:
             return (
                 self.gateway_default_scope() if self._sessions.types.public_history(data["metadata"]) else None
             )
+        if require_valid_project:
+            metadata = cast(dict[str, object], data["metadata"])
+            if WORKSPACE_SCOPE_METADATA_KEY in metadata:
+                return self._validate_stored_project_scope(metadata[WORKSPACE_SCOPE_METADATA_KEY])
+            project = self._listing_default_project
+            if project is None:
+                return None
+            try:
+                scope = default_scope_for_webui(project, self._default_restrict_to_workspace)
+            except (OSError, RuntimeError) as exc:
+                raise WorkspaceScopeError("project unavailable", status=404) from exc
+            if scope.project_path != project:
+                raise WorkspaceScopeError("project unavailable", status=404)
+            return scope
         return self._scope_from_snapshot(data)
+
+    def _validate_stored_project_scope(self, raw_scope: object) -> WorkspaceScope:
+        # Stored project paths are canonical. Never reinterpret a missing or redirected
+        # project as the default workspace (or a new symlink destination).
+        if not isinstance(raw_scope, dict):
+            raise WorkspaceScopeError("project unavailable", status=404)
+        stored = cast(dict[str, object], raw_scope)
+        raw_path = stored.get("project_path") or stored.get("path")
+        if not isinstance(raw_path, str) or not raw_path:
+            raise WorkspaceScopeError("project unavailable", status=404)
+        try:
+            scope = validate_workspace_scope_payload(
+                raw_scope,
+                default_workspace=self._default_workspace,
+                default_restrict_to_workspace=self._default_restrict_to_workspace,
+                source_channel=_WEBUI_SCOPE_CHANNEL,
+            )
+        except (WorkspaceScopeError, OSError, RuntimeError) as exc:
+            raise WorkspaceScopeError("project unavailable", status=404) from exc
+        if scope.project_path != Path(raw_path):
+            raise WorkspaceScopeError("project unavailable", status=404)
+        return scope
 
     async def async_scope_for_session_key(self, session_key: str) -> WorkspaceScope:
         draft = self._draft_scopes.get(session_key)

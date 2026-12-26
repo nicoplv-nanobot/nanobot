@@ -2681,6 +2681,15 @@
     "resize": "Mainīt faila priekšskatījuma izmēru",
     "truncated": "Priekšskatījums ir saīsināts, jo šis fails ir liels."
   },
+  "filesPane": {
+    "projectFiles": "Projekta faili",
+    "showReader": "Atgriezties pie faila",
+    "refresh": "Atsvaidzināt",
+    "emptyDirectory": "Šī mape ir tukša.",
+    "truncated": "Daži faili un mapes nav redzami.",
+    "unavailable": "Failu saraksts nav pieejams.",
+    "temporaryListing": "Pagaidu tērzēšanā nevar pārlūkot failus."
+  },
   "code": {
     "fallbackLanguage": "kods",
     "copyAria": "Kopēt kodu",
@@ -2702,6 +2711,7 @@
     "layout": "Izkārtojums",
     "addPane": "Pievienot rūti",
     "paneLimit": "Maksimālais rūšu skaits: {{count}}",
+    "openFilesInNewTab": "Atvērt jaunā darbvietas cilnē",
     "movePane": "Pārvietot rūti {{title}}",
     "movePaneHint": "Velciet, lai pārvietotu, vai izmantojiet bulttaustiņus.",
     "resizePaneBoundary": "Mainīt rūts robežas izmēru {{index}}",

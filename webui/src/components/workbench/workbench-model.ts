@@ -1,5 +1,8 @@
 import type {
+  WorkbenchFilesPaneDescriptor,
+  WorkbenchFilesPaneKey,
   WorkbenchLayout,
+  WorkbenchPaneDescriptor,
   WorkbenchState,
   WorkbenchTabState,
 } from "@/lib/types";
@@ -10,6 +13,10 @@ export type {
 } from "@/lib/types";
 
 export const MAX_WORKBENCH_PANES = 4;
+
+const FILES_PANE_PREFIX = "files:";
+const MAX_KEY_LENGTH = 512;
+const MAX_TITLE_LENGTH = 160;
 
 const WORKBENCH_LAYOUTS = [
   "columns",
@@ -34,47 +41,110 @@ function isLayout(value: unknown): value is WorkbenchLayout {
     && (WORKBENCH_LAYOUTS as readonly string[]).includes(value);
 }
 
+function hasFilesPaneNamespace(key: string): boolean {
+  return key.startsWith(FILES_PANE_PREFIX);
+}
+
+export function isWorkbenchFilesPaneKey(key: string): key is WorkbenchFilesPaneKey {
+  return /^files:[a-z0-9-]{1,80}$/.test(key);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function normalizeKey(value: unknown): string {
+  return typeof value === "string" ? value.trim().slice(0, MAX_KEY_LENGTH) : "";
+}
+
 function uniqueKeys(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
-  return Array.from(new Set(
-    value.filter((key): key is string => typeof key === "string" && key.length > 0),
-  ));
+  return Array.from(new Set(value.map(normalizeKey).filter(Boolean)));
 }
 
 function normalizeTitle(value: unknown): string | null {
   if (typeof value !== "string") return null;
-  const title = value.trim();
-  return title || null;
+  return Array.from(value.trim()).slice(0, MAX_TITLE_LENGTH).join("") || null;
 }
 
 function normalizeSplitRatios(value: unknown): number[] {
   if (!Array.isArray(value)) return [];
   return value
-    .filter((ratio): ratio is number => typeof ratio === "number" && Number.isFinite(ratio))
     .slice(0, MAX_WORKBENCH_PANES - 1)
+    .filter((ratio): ratio is number => typeof ratio === "number" && Number.isFinite(ratio))
     .map((ratio) => Number(Math.min(0.95, Math.max(0.05, ratio)).toFixed(4)));
 }
 
-function normalizeTab(value: unknown): WorkbenchTabState {
-  const candidate = value && typeof value === "object"
-    ? value as Partial<WorkbenchTabState>
-    : {};
-  const paneKeys = uniqueKeys(candidate.paneKeys).slice(0, MAX_WORKBENCH_PANES);
-  const requestedLayoutPaneKeys = uniqueKeys(candidate.layoutPaneKeys)
-    .filter((key) => paneKeys.includes(key));
+function filesPaneDescriptor(source: unknown): WorkbenchFilesPaneDescriptor {
+  const sourceSessionKey = normalizeKey(source);
+  return sourceSessionKey && !hasFilesPaneNamespace(sourceSessionKey)
+    ? { kind: "files", sourceSessionKey }
+    : { kind: "files" };
+}
+
+function filesDescriptorForPane(tab: WorkbenchTabState, key: string): WorkbenchFilesPaneDescriptor | undefined {
+  return isWorkbenchFilesPaneKey(key) ? tab.filePanes?.[key] : undefined;
+}
+
+export function workbenchPaneDescriptor(tab: WorkbenchTabState, paneKey: string): WorkbenchPaneDescriptor | null {
+  if (!tab.paneKeys.includes(paneKey)) return null;
+  if (hasFilesPaneNamespace(paneKey)) return filesDescriptorForPane(tab, paneKey) ?? null;
+  return { kind: "conversation", sessionKey: paneKey };
+}
+
+function withPaneMembership(tab: WorkbenchTabState, paneKeys: string[]): WorkbenchTabState {
+  const requestedLayoutPaneKeys = tab.layoutPaneKeys.filter((key) => paneKeys.includes(key));
   const layoutPaneKeys = [
     ...requestedLayoutPaneKeys,
     ...paneKeys.filter((key) => !requestedLayoutPaneKeys.includes(key)),
   ];
-  const title = normalizeTitle(candidate.title);
+  const filePanes = paneKeys.flatMap((key) => {
+    const descriptor = filesDescriptorForPane(tab, key);
+    return descriptor ? [[key, descriptor] as const] : [];
+  });
+  const minimized = new Set(tab.minimizedPaneKeys);
+  // Removing the last visible pane must not leave the tab entirely minimized.
+  if (paneKeys.every((key) => minimized.has(key))) minimized.delete(layoutPaneKeys[0]);
+  const minimizedPaneKeys = paneKeys.filter((key) => minimized.has(key));
   return {
-    explicit: candidate.explicit === true || title !== null,
-    title,
+    explicit: tab.explicit,
+    title: tab.title,
     paneKeys,
     layoutPaneKeys,
-    layout: isLayout(candidate.layout) ? candidate.layout : "columns",
-    splitRatios: normalizeSplitRatios(candidate.splitRatios),
+    layout: tab.layout,
+    splitRatios: tab.splitRatios,
+    ...(filePanes.length ? { filePanes: Object.fromEntries(filePanes) } : {}),
+    ...(minimizedPaneKeys.length ? { minimizedPaneKeys } : {}),
   };
+}
+
+function shouldPersistTab(tab: WorkbenchTabState): boolean {
+  return tab.paneKeys.length > 0 && (tab.explicit || tab.paneKeys.length > 1 || Boolean(tab.filePanes));
+}
+
+function normalizeTab(value: Record<string, unknown>, claimedKeys: ReadonlySet<string>): WorkbenchTabState {
+  const filePanes: Record<string, WorkbenchFilesPaneDescriptor> = {};
+  const rawFilePanes = isRecord(value.filePanes) ? value.filePanes : {};
+  const paneKeys = uniqueKeys(value.paneKeys).filter((key) => {
+    if (claimedKeys.has(key)) return false;
+    if (!hasFilesPaneNamespace(key)) return true;
+    if (!isWorkbenchFilesPaneKey(key)) return false;
+    const descriptor = rawFilePanes[key];
+    if (!isRecord(descriptor) || descriptor.kind !== "files") return false;
+    filePanes[key] = filesPaneDescriptor(descriptor.sourceSessionKey);
+    return true;
+  }).slice(0, MAX_WORKBENCH_PANES);
+  const title = normalizeTitle(value.title);
+  return withPaneMembership({
+    explicit: value.explicit === true || title !== null,
+    title,
+    paneKeys,
+    layoutPaneKeys: uniqueKeys(value.layoutPaneKeys),
+    layout: isLayout(value.layout) ? value.layout : "columns",
+    splitRatios: normalizeSplitRatios(value.splitRatios),
+    filePanes,
+    minimizedPaneKeys: uniqueKeys(value.minimizedPaneKeys),
+  }, paneKeys);
 }
 
 function standaloneTabKeyBase(paneKey: string): string {
@@ -86,9 +156,9 @@ function availableStandaloneTabKey(
   paneKey: string,
 ): string {
   const base = standaloneTabKeyBase(paneKey);
-  if (!tabs[base]) return base;
+  if (!Object.hasOwn(tabs, base)) return base;
   let suffix = 2;
-  while (tabs[`${base}:${suffix}`]) suffix += 1;
+  while (Object.hasOwn(tabs, `${base}:${suffix}`)) suffix += 1;
   return `${base}:${suffix}`;
 }
 
@@ -104,29 +174,25 @@ function defaultWorkbenchTab(paneKey: string): WorkbenchTabState {
 }
 
 export function normalizeWorkbenchState(raw: unknown): WorkbenchState {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-    return EMPTY_WORKBENCH_STATE;
+  if (!isRecord(raw) || raw.version !== 1 || !isRecord(raw.tabs)) return EMPTY_WORKBENCH_STATE;
+  const tabs = new Map<string, WorkbenchTabState>();
+  const claimedKeys = new Set<string>();
+  for (const [rawKey, rawTab] of Object.entries(raw.tabs)) {
+    const tabKey = normalizeKey(rawKey);
+    if (!tabKey || tabs.has(tabKey) || !isRecord(rawTab)) continue;
+    const tab = normalizeTab(rawTab, claimedKeys);
+    if (!shouldPersistTab(tab)) continue;
+    for (const key of tab.paneKeys) claimedKeys.add(key);
+    tabs.set(tabKey, tab);
   }
-  const parsed = raw as { version?: unknown; tabs?: unknown };
-  if (parsed.version !== 1 || !parsed.tabs
-    || typeof parsed.tabs !== "object" || Array.isArray(parsed.tabs)) {
-    return EMPTY_WORKBENCH_STATE;
-  }
-  return {
-    version: 1,
-    tabs: Object.fromEntries(
-      Object.entries(parsed.tabs)
-        .map(([tabKey, tab]) => [tabKey, normalizeTab(tab)] as const)
-        .filter(([, tab]) => tab.paneKeys.length > 1 || tab.explicit),
-    ),
-  };
+  return { version: 1, tabs: Object.fromEntries(tabs) };
 }
 
 export function workbenchTab(
   state: WorkbenchState,
   tabKey: string,
 ): WorkbenchTabState | null {
-  return state.tabs[tabKey] ?? null;
+  return Object.hasOwn(state.tabs, tabKey) ? state.tabs[tabKey] : null;
 }
 
 export function workbenchTabForPane(
@@ -146,7 +212,7 @@ function updateTab(
   tabKey: string,
   update: (tab: WorkbenchTabState) => WorkbenchTabState,
 ): WorkbenchState {
-  const current = state.tabs[tabKey];
+  const current = workbenchTab(state, tabKey);
   if (!current) return state;
   const next = update(current);
   if (next === current) return state;
@@ -166,7 +232,8 @@ export function addWorkbenchPane(
 ): WorkbenchState {
   if (!anchorPaneKey || !paneKey || anchorPaneKey === paneKey) return state;
   const target = workbenchTabForPane(state, anchorPaneKey);
-  if (state.tabs[target.tabKey]) return attachWorkbenchPane(state, target.tabKey, paneKey);
+  if (workbenchTab(state, target.tabKey)) return attachWorkbenchPane(state, target.tabKey, paneKey);
+  if (hasFilesPaneNamespace(anchorPaneKey)) return state;
   const withTarget = {
     version: 1 as const,
     tabs: {
@@ -174,7 +241,32 @@ export function addWorkbenchPane(
       [target.tabKey]: target.tab,
     },
   };
-  return attachWorkbenchPane(withTarget, target.tabKey, paneKey);
+  const next = attachWorkbenchPane(withTarget, target.tabKey, paneKey);
+  return next === withTarget ? state : next;
+}
+
+/** Add a fresh Files instance next to an anchor, or in a persistable standalone tab. */
+export function addWorkbenchFilesPane(
+  state: WorkbenchState,
+  anchorPaneKey: string | null,
+  paneKey: string,
+  sourceSessionKey?: string,
+): WorkbenchState {
+  if (!isWorkbenchFilesPaneKey(paneKey)) return state;
+  const standalone = workbenchTabForPane(state, paneKey);
+  if (workbenchTab(state, standalone.tabKey)) return state;
+  const target = anchorPaneKey === null ? standalone : workbenchTabForPane(state, anchorPaneKey);
+  if (anchorPaneKey !== null && (
+    !anchorPaneKey || anchorPaneKey === paneKey
+    || (hasFilesPaneNamespace(anchorPaneKey) && !filesDescriptorForPane(target.tab, anchorPaneKey))
+    || target.tab.paneKeys.length >= MAX_WORKBENCH_PANES
+  )) return state;
+
+  const descriptor = filesPaneDescriptor(sourceSessionKey);
+  const tab = anchorPaneKey === null
+    ? { ...target.tab, filePanes: { [paneKey]: descriptor } }
+    : appendPane(target.tab, paneKey, descriptor);
+  return { version: 1, tabs: { ...state.tabs, [target.tabKey]: tab } };
 }
 
 export function createWorkbenchTab(
@@ -183,12 +275,12 @@ export function createWorkbenchTab(
 ): WorkbenchState {
   if (!paneKey) return state;
   const match = workbenchTabForPane(state, paneKey);
-  const persisted = state.tabs[match.tabKey];
-  if (persisted) {
+  if (workbenchTab(state, match.tabKey)) {
     return updateTab(state, match.tabKey, (tab) => (
       tab.explicit ? tab : { ...tab, explicit: true }
     ));
   }
+  if (hasFilesPaneNamespace(paneKey)) return state;
   return {
     version: 1,
     tabs: {
@@ -198,18 +290,39 @@ export function createWorkbenchTab(
   };
 }
 
+function removePaneFromTab(tab: WorkbenchTabState, paneKey: string): WorkbenchTabState {
+  return withPaneMembership(
+    { ...tab, splitRatios: [] },
+    tab.paneKeys.filter((key) => key !== paneKey),
+  );
+}
+
+function appendPane(
+  tab: WorkbenchTabState,
+  paneKey: string,
+  descriptor?: WorkbenchFilesPaneDescriptor,
+  minimized = false,
+): WorkbenchTabState {
+  return withPaneMembership({
+    ...tab,
+    splitRatios: [],
+    filePanes: descriptor ? { ...tab.filePanes, [paneKey]: descriptor } : tab.filePanes,
+    minimizedPaneKeys: minimized ? [...(tab.minimizedPaneKeys ?? []), paneKey] : tab.minimizedPaneKeys,
+  }, [...tab.paneKeys, paneKey]);
+}
+
 export function detachWorkbenchPane(
   state: WorkbenchState,
   tabKey: string,
   paneKey: string,
 ): WorkbenchState {
-  const tab = state.tabs[tabKey];
-  if (!tab || !tab.paneKeys.includes(paneKey)) return state;
-  const paneKeys = tab.paneKeys.filter(key => key !== paneKey);
-  if (!paneKeys.length || (!tab.explicit && paneKeys.length === 1)) return dissolveWorkbenchTab(state, tabKey);
-  return updateTab(state, tabKey, () => ({
-    ...tab, paneKeys, layoutPaneKeys: tab.layoutPaneKeys.filter(key => key !== paneKey), splitRatios: [],
-  }));
+  const tab = workbenchTab(state, tabKey);
+  if (!tab?.paneKeys.includes(paneKey)) return state;
+  const next = removePaneFromTab(tab, paneKey);
+  const tabs = { ...state.tabs };
+  if (shouldPersistTab(next)) tabs[tabKey] = next;
+  else delete tabs[tabKey];
+  return { version: 1, tabs };
 }
 
 export function detachArchivePanes(before: WorkbenchState, keys: readonly string[]) {
@@ -235,10 +348,18 @@ export function dissolveWorkbenchTab(
   state: WorkbenchState,
   tabKey: string,
 ): WorkbenchState {
-  const tab = state.tabs[tabKey];
-  if (!tab) return state;
+  const tab = workbenchTab(state, tabKey);
+  if (!tab || (!tab.explicit && tab.paneKeys.length === 1)) return state;
   const tabs = { ...state.tabs };
   delete tabs[tabKey];
+  // Chat panes become implicit standalone tabs. Files have no catalog to fall back to.
+  for (const paneKey of tab.paneKeys) {
+    const descriptor = filesDescriptorForPane(tab, paneKey);
+    if (!descriptor) continue;
+    tabs[availableStandaloneTabKey(tabs, paneKey)] = {
+      ...defaultWorkbenchTab(paneKey), filePanes: { [paneKey]: descriptor },
+    };
+  }
   return { version: 1, tabs };
 }
 
@@ -248,52 +369,17 @@ export function attachWorkbenchPane(
   paneKey: string,
 ): WorkbenchState {
   if (!targetTabKey || !paneKey) return state;
-  const target = state.tabs[targetTabKey];
-  if (!target) return state;
+  const target = workbenchTab(state, targetTabKey);
+  if (!target || target.paneKeys.includes(paneKey) || target.paneKeys.length >= MAX_WORKBENCH_PANES) return state;
 
-  const sourceEntry = Object.entries(state.tabs).find(([, tab]) => (
-    tab.paneKeys.includes(paneKey)
+  const source = workbenchTabForPane(state, paneKey);
+  const descriptor = filesDescriptorForPane(source.tab, paneKey);
+  if (hasFilesPaneNamespace(paneKey) && !descriptor) return state;
+
+  const detached = detachWorkbenchPane(state, source.tabKey, paneKey);
+  return updateTab(detached, targetTabKey, () => appendPane(
+    target, paneKey, descriptor, source.tab.minimizedPaneKeys?.includes(paneKey),
   ));
-  const sourceTabKey = sourceEntry?.[0];
-  const sourceTab = sourceEntry?.[1];
-  if (sourceTabKey === targetTabKey) {
-    return state;
-  }
-  if (!target.paneKeys.includes(paneKey) && target.paneKeys.length >= MAX_WORKBENCH_PANES) {
-    return state;
-  }
-
-  const tabs = { ...state.tabs };
-  if (sourceTabKey && sourceTab) {
-    const sourcePaneKeys = sourceTab.paneKeys.filter((key) => key !== paneKey);
-    const sourceLayoutPaneKeys = sourceTab.layoutPaneKeys.filter((key) => key !== paneKey);
-    if (sourcePaneKeys.length === 0 || (!sourceTab.explicit && sourcePaneKeys.length === 1)) {
-      delete tabs[sourceTabKey];
-    } else {
-      tabs[sourceTabKey] = {
-        ...sourceTab,
-        paneKeys: sourcePaneKeys,
-        layoutPaneKeys: sourceLayoutPaneKeys,
-        splitRatios: [],
-      };
-    }
-  }
-
-  const nextTarget = tabs[targetTabKey];
-  if (!nextTarget) return state;
-  const paneKeys = nextTarget.paneKeys.includes(paneKey)
-    ? nextTarget.paneKeys
-    : [...nextTarget.paneKeys, paneKey];
-  const layoutPaneKeys = nextTarget.layoutPaneKeys.includes(paneKey)
-    ? nextTarget.layoutPaneKeys
-    : [...nextTarget.layoutPaneKeys, paneKey];
-  tabs[targetTabKey] = {
-    ...nextTarget,
-    paneKeys,
-    layoutPaneKeys,
-    splitRatios: [],
-  };
-  return { version: 1, tabs };
 }
 
 export function renameWorkbenchTab(
@@ -351,36 +437,44 @@ export function setWorkbenchPaneLayoutOrder(
   });
 }
 
+export function setWorkbenchPaneMinimized(
+  state: WorkbenchState,
+  tabKey: string,
+  paneKey: string,
+  minimized: boolean,
+): WorkbenchState {
+  return updateTab(state, tabKey, (tab) => {
+    if (!tab.paneKeys.includes(paneKey)) return tab;
+    const keys = tab.minimizedPaneKeys ?? [];
+    if (keys.includes(paneKey) === minimized) return tab;
+    if (minimized && tab.paneKeys.length - keys.length <= 1) return tab;
+    const minimizedPaneKeys = minimized ? [...keys, paneKey] : keys.filter((key) => key !== paneKey);
+    return withPaneMembership({ ...tab, minimizedPaneKeys }, tab.paneKeys);
+  });
+}
+
 export function reconcileWorkbench(
   state: WorkbenchState,
   validKeys: ReadonlySet<string>,
 ): WorkbenchState {
-  const tabs: Record<string, WorkbenchTabState> = {};
+  const tabs = new Map<string, WorkbenchTabState>();
   const claimedPaneKeys = new Set<string>();
 
   for (const [tabKey, tab] of Object.entries(state.tabs)) {
-    const paneKeys = tab.paneKeys
-      .filter((key) => validKeys.has(key) && !claimedPaneKeys.has(key))
-      .slice(0, MAX_WORKBENCH_PANES);
-    if (paneKeys.length === 0) continue;
-    const nextTab = {
+    const paneKeys = tab.paneKeys.filter((key) => !claimedPaneKeys.has(key) && (
+      hasFilesPaneNamespace(key) ? Boolean(filesDescriptorForPane(tab, key)) : validKeys.has(key)
+    )).slice(0, MAX_WORKBENCH_PANES);
+    const nextTab = withPaneMembership({
       ...tab,
-      paneKeys,
-      layoutPaneKeys: [
-        ...tab.layoutPaneKeys.filter((key) => paneKeys.includes(key)),
-        ...paneKeys.filter((key) => !tab.layoutPaneKeys.includes(key)),
-      ],
-      splitRatios: paneKeys.length === tab.paneKeys.length
-        && paneKeys.every((key, index) => key === tab.paneKeys[index])
-        ? tab.splitRatios
-        : [],
-    };
-    if (!nextTab.explicit && paneKeys.length === 1) continue;
+      splitRatios: paneKeys.length === tab.paneKeys.length ? tab.splitRatios : [],
+    }, paneKeys);
+    if (!shouldPersistTab(nextTab)) continue;
     for (const paneKey of paneKeys) claimedPaneKeys.add(paneKey);
-    tabs[tabKey] = nextTab;
+    tabs.set(tabKey, nextTab);
   }
 
-  return JSON.stringify(state.tabs) === JSON.stringify(tabs)
+  const nextTabs = Object.fromEntries(tabs);
+  return JSON.stringify(state.tabs) === JSON.stringify(nextTabs)
     ? state
-    : { version: 1, tabs };
+    : { version: 1, tabs: nextTabs };
 }

@@ -2672,6 +2672,15 @@
     "resize": "ファイルプレビューの幅を変更",
     "truncated": "ファイルが大きいため、プレビューは途中まで表示されています。"
   },
+  "filesPane": {
+    "projectFiles": "プロジェクトのファイル",
+    "showReader": "ファイルに戻る",
+    "refresh": "更新",
+    "emptyDirectory": "このフォルダーは空です。",
+    "truncated": "一部のファイルやフォルダーは表示されていません。",
+    "unavailable": "ファイル一覧を表示できません。",
+    "temporaryListing": "一時チャットではファイル一覧を表示できません。"
+  },
   "code": {
     "fallbackLanguage": "コード",
     "copyAria": "コードをコピー",
@@ -2692,6 +2701,7 @@
     "layout": "レイアウト",
     "addPane": "ペインを追加",
     "paneLimit": "最大 {{count}} ペイン",
+    "openFilesInNewTab": "ワークスペースの新しいタブで開く",
     "movePane": "{{title}} ペインを移動",
     "movePaneHint": "ドラッグで移動. 矢印キーでも移動できます",
     "resizePaneBoundary": "ペイン境界 {{index}} のサイズを変更",

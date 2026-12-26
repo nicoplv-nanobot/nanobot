@@ -463,12 +463,7 @@ function useSubagentTasksController({
             "context-drawer-backdrop",
             sidebarHost && "absolute bg-black/25 backdrop-blur-[8px] sm:bg-transparent sm:backdrop-blur-none",
           )}
-          className={cn(
-            "context-drawer-panel relative flex h-[85%] min-h-0 max-w-none flex-col gap-0 overflow-hidden p-0",
-            forceDrawer
-              ? "pb-[calc(var(--pane-composer-overlap,0px)+env(safe-area-inset-bottom))]"
-              : "pb-[env(safe-area-inset-bottom)]",
-          )}
+          className="context-drawer-panel relative flex h-[85%] min-h-0 max-w-none flex-col gap-0 overflow-hidden p-0 pb-[env(safe-area-inset-bottom)]"
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             if (!interactedOutsideDrawer.current) restoreTriggerFocus();

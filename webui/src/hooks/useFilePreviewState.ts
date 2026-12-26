@@ -1,6 +1,16 @@
 import { useCallback, useState, useSyncExternalStore } from "react";
 
+export interface WorkspaceFileSource {
+  sessionKey: string;
+  chatId: string;
+  temporary: boolean;
+  rootPath: string;
+  projectName: string;
+  scopeKey: string;
+}
+
 export interface PreviewTab {
+  source?: WorkspaceFileSource;
   id: string;
   value: string;
   canonicalPath?: string;
@@ -24,6 +34,8 @@ export interface FilePreviewReaderState {
 }
 
 const readerKey = (key: string, tabValue: string) => `${key}\n${tabValue}`;
+const fileId = (value: string, source?: WorkspaceFileSource) => source
+  ? `scoped:${JSON.stringify([source.scopeKey, value])}` : `file:${value}`;
 
 export class FilePreviewStore {
   private states = new Map<string, FilePreviewState>();
@@ -55,21 +67,21 @@ export class FilePreviewStore {
     this.update(key, { visible: false });
   }
 
-  open(key: string, value: string) {
+  open(key: string, value: string, source?: WorkspaceFileSource) {
     const previous = this.get(key);
-    const id = `file:${value}`;
+    const id = fileId(value, source);
     const tabs = previous.tabs.some((tab) => tab.id === id)
-      ? previous.tabs : [...previous.tabs, { id, value }];
+      ? previous.tabs : [...previous.tabs, { id, value, ...(source ? { source } : {}) }];
     // Opening a file (even an already-selected tab) reveals the panel.
     this.update(key, { visible: true, tabs, activeId: id });
   }
 
-  resolveFile(key: string, path: string, canonicalPath: string) {
+  resolveFile(key: string, path: string, canonicalPath: string, source?: WorkspaceFileSource) {
     const previous = this.get(key);
-    const id = `file:${path}`;
+    const id = fileId(path, source);
     const current = previous.tabs.find(tab => tab.id === id);
     if (!current || current.canonicalPath === canonicalPath) return;
-    const existing = previous.tabs.find(tab => tab.id !== id && tab.canonicalPath === canonicalPath);
+    const existing = previous.tabs.find(tab => tab.id !== id && tab.source?.scopeKey === source?.scopeKey && tab.canonicalPath === canonicalPath);
     const tabs = existing
       ? previous.tabs.filter(tab => tab.id !== id)
       : previous.tabs.map(tab => tab.id === id ? { ...tab, canonicalPath } : tab);
@@ -101,7 +113,8 @@ export class FilePreviewStore {
     const previous = this.get(key);
     const index = previous.tabs.findIndex((tab) => tab.id === id);
     if (index < 0) return;
-    this.readerStates.delete(readerKey(key, previous.tabs[index].value));
+    const closed = previous.tabs[index];
+    this.readerStates.delete(readerKey(key, closed.source ? closed.id : closed.value));
     const tabs = previous.tabs.filter((tab) => tab.id !== id);
     const activeId = previous.activeId === id
       ? (tabs[Math.min(index, tabs.length - 1)]?.id ?? null) : previous.activeId;
@@ -110,7 +123,7 @@ export class FilePreviewStore {
 
   /** Clear every tab without changing visibility or width. */
   closeAll(key: string) {
-    for (const tab of this.get(key).tabs) this.readerStates.delete(readerKey(key, tab.value));
+    for (const tab of this.get(key).tabs) this.readerStates.delete(readerKey(key, tab.source ? tab.id : tab.value));
     this.update(key, { tabs: [], activeId: null });
   }
 

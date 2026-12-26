@@ -98,12 +98,10 @@ function cellStyle(
   columnEnd: number,
   rowStart: number,
   rowEnd: number,
-  bottomEdge = true,
 ): CSSProperties {
   const topEdge = rowStart === 1;
   return {
     ...(!topEdge && { "--pane-topbar-inset": "0px" }),
-    ...(!bottomEdge && { "--pane-composer-overlap": "0px" }),
     gridColumn: `${columnStart} / ${columnEnd}`,
     gridRow: `${rowStart} / ${rowEnd}`,
   };
@@ -147,7 +145,7 @@ function rowsGeometry(
       gridTemplateColumns: "minmax(0, 1fr)",
       gridTemplateRows: tracksTemplate(split.tracks),
     },
-    paneStyles: split.tracks.map((_, index) => cellStyle(1, 2, index + 1, index + 2, index === paneCount - 1)),
+    paneStyles: split.tracks.map((_, index) => cellStyle(1, 2, index + 1, index + 2)),
     resizeHandles: split.handles.map((handle) => ({
       ...handle,
       axis: "horizontal",
@@ -190,7 +188,6 @@ function gridGeometry(
       cell.column + 2,
       cell.row + 1,
       cell.row + 2,
-      cell.row === rowCount - 1,
     )),
     resizeHandles: [...verticalHandles, ...horizontalHandles],
     splitRatios: [...columns.resolvedRatios, ...rows.resolvedRatios],
@@ -230,7 +227,7 @@ function mainStackGeometry(
     },
     paneStyles: [
       cellStyle(1, 2, 1, paneCount),
-      ...stack.tracks.map((_, index) => cellStyle(2, 3, index + 1, index + 2, index === stack.tracks.length - 1)),
+      ...stack.tracks.map((_, index) => cellStyle(2, 3, index + 1, index + 2)),
     ],
     resizeHandles: [verticalHandle, ...stackHandles],
     splitRatios: [columnRatio, ...stack.resolvedRatios],
@@ -360,7 +357,6 @@ function bspGeometry(
       boundaryIndex(columnBoundaries, cell.xEnd) + 1,
       boundaryIndex(rowBoundaries, cell.yStart) + 1,
       boundaryIndex(rowBoundaries, cell.yEnd) + 1,
-      cell.yEnd === 1,
     )),
     resizeHandles: handles,
     splitRatios: resolvedRatios,

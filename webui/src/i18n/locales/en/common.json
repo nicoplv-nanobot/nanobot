@@ -2672,6 +2672,15 @@
     "resize": "Resize file preview",
     "truncated": "Preview is truncated because this file is large."
   },
+  "filesPane": {
+    "projectFiles": "Project files",
+    "showReader": "Back to file",
+    "refresh": "Refresh",
+    "emptyDirectory": "This folder is empty.",
+    "truncated": "Some files and folders are not shown.",
+    "unavailable": "File list unavailable.",
+    "temporaryListing": "File browsing is unavailable in temporary chats."
+  },
   "code": {
     "fallbackLanguage": "code",
     "copyAria": "Copy code",
@@ -2692,6 +2701,7 @@
     "layout": "Layout",
     "addPane": "Add pane",
     "paneLimit": "Maximum {{count}} panes",
+    "openFilesInNewTab": "Open in new workspace tab",
     "movePane": "Move {{title}} pane",
     "movePaneHint": "Drag to move, or use the arrow keys.",
     "resizePaneBoundary": "Resize pane boundary {{index}}",

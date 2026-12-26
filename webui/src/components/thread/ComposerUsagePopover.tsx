@@ -219,12 +219,7 @@ export function ComposerUsagePopover({
       <DialogContent portalContainer={sidebarHost} placement="bottom" id={panelId} aria-describedby={undefined}
         data-testid="context-sidebar"
         overlayClassName={cn("context-drawer-backdrop", sidebarHost && "absolute bg-black/25 backdrop-blur-[8px] sm:bg-transparent sm:backdrop-blur-none")}
-        className={cn(
-          "context-drawer-panel flex h-[85%] min-h-0 max-w-none flex-col gap-2 p-4 pt-5",
-          forceDrawer
-            ? "pb-[calc(var(--pane-composer-overlap,0px)+max(1rem,env(safe-area-inset-bottom)))]"
-            : "pb-[max(1rem,env(safe-area-inset-bottom))]",
-        )}
+        className="context-drawer-panel flex h-[85%] min-h-0 max-w-none flex-col gap-2 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-5"
         onCloseAutoFocus={(event) => { event.preventDefault(); if (!interactedOutside.current) triggerRef.current?.focus({ preventScroll: true }); }}
         onInteractOutside={(event) => {
           if (event.target instanceof Node && triggerRef.current?.contains(event.target)) event.preventDefault();

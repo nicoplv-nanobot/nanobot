@@ -125,6 +125,7 @@ export interface WorkspaceTopBarProps {
   activeTemporaryKey?: string | null;
   visibleSessionKeys: ReadonlySet<string>;
   groupPanes?: readonly EnrichedSession[];
+  filesWorkspaces?: readonly { key: string; title: string; select: () => void }[];
   theme: "light" | "dark";
   hostChromeInset?: boolean;
   availableUpdate?: {
@@ -170,6 +171,7 @@ export function WorkspaceTopBar({
   activeTemporaryKey,
   visibleSessionKeys,
   groupPanes,
+  filesWorkspaces = [],
   theme,
   hostChromeInset = false,
   availableUpdate,
@@ -1092,6 +1094,16 @@ export function WorkspaceTopBar({
                       {archiveLabel}
                     </DropdownMenuItem>
                   ) : null}
+                  <DropdownMenuSeparator />
+                </>
+              ) : null}
+              {filesWorkspaces.length > 0 ? (
+                <>
+                  {filesWorkspaces.map(workspace => (
+                    <DropdownMenuItem key={workspace.key} onSelect={workspace.select}>
+                      {workspace.title}
+                    </DropdownMenuItem>
+                  ))}
                   <DropdownMenuSeparator />
                 </>
               ) : null}

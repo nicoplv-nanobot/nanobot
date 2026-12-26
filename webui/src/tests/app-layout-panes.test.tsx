@@ -151,7 +151,7 @@ describe("App layout", () => {
         (pane) => pane.getAttribute("aria-label"),
       )).toEqual(["Alpha child"]));
       expect(screen.queryByRole("button", { name: "Layout" })).not.toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: "Add pane" })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Add pane" })).toBeVisible();
 
       const drawer = await openOverview();
       fireEvent.pointerDown(within(drawer).getByRole("button", {
@@ -347,7 +347,7 @@ describe("App layout", () => {
         button: 0,
         ctrlKey: false,
       });
-      fireEvent.click(await screen.findByRole("menuitem", { name: "New blank pane" }));
+      fireEvent.click(await screen.findByRole("menuitem", { name: "New conversation" }));
       expect(screen.queryByRole("dialog", { name: "Search" })).not.toBeInTheDocument();
       await waitFor(() => expect(createChatSpy).toHaveBeenCalledTimes(1));
 
@@ -357,10 +357,9 @@ describe("App layout", () => {
       expect(Array.from(grid.children).map((pane) => pane.getAttribute("aria-label")))
         .toEqual(["Alpha", "New topic"]);
 
-      const activeComposer = screen.getByTestId("active-pane-composer");
-      const paneInput = within(activeComposer).getByRole("textbox", {
-        name: "Message New topic",
-      });
+      const addedPane = screen.getByTestId("workbench-pane-websocket:chat-pane");
+      const paneInput = within(addedPane).getByRole("textbox", { name: "Message New topic" });
+      expect(screen.getByRole("textbox", { name: "Message Alpha" })).toHaveValue("keep this Alpha draft");
       expect(paneInput).toHaveClass("min-h-[50px]");
       fireEvent.change(paneInput, { target: { value: "route this to the new pane" } });
       fireEvent.keyDown(paneInput, { key: "Enter" });
@@ -477,4 +476,41 @@ describe("App layout", () => {
         .toHaveAttribute("aria-label", "Alpha");
     }
   }, 30_000);
+
+  it("keeps independent chat drafts visible when a docked Files pane has focus", async () => {
+    scenario.mockSessions = ["alpha", "beta"].map(chatId => ({
+      key: `websocket:${chatId}`, channel: "websocket", chatId,
+      createdAt: null, updatedAt: null, title: chatId, preview: "",
+      workspaceScope: { project_path: "/workspace", access_mode: "restricted" },
+    }));
+    window.history.replaceState(null, "", "/#/chat/websocket%3Aalpha");
+    mockFetchRoutes({
+      "/api/webui/sidebar-state": { workbench: { version: 1, tabs: {
+        "tab:alpha": { paneKeys: ["websocket:alpha", "websocket:beta"], layout: "columns" },
+      } } },
+      ...Object.fromEntries(["alpha", "beta"].flatMap(chatId => [
+        [`/api/sessions/websocket%3A${chatId}/file-list?path=.`, {
+          project_path: "/workspace", path: ".", entries: [{ path: "test.txt", name: "test.txt", kind: "file" }], truncated: false,
+        }],
+        [`/api/sessions/websocket%3A${chatId}/file-preview?path=test.txt`, {
+          project_path: "/workspace", path: "/workspace/test.txt", display_path: "test.txt", content: "Docked reader contents", kind: "text", language: "text", size: 22,
+        }],
+      ])),
+    });
+    render(<App />);
+    const alpha = await screen.findByRole("textbox", { name: "Message alpha" });
+    const beta = await screen.findByRole("textbox", { name: "Message beta" });
+    fireEvent.change(alpha, { target: { value: "draft for alpha" } });
+    fireEvent.change(beta, { target: { value: "draft for beta" } });
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Add pane" }), { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Files", exact: true }));
+    await waitFor(() => expect(window.location.hash).toMatch(/^#\/files\//));
+    await waitFor(() => expect(screen.getByTestId("pane-grid").children).toHaveLength(3));
+    expect(screen.queryByTestId("side-panel-toggle")).not.toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Message alpha" })).toHaveValue("draft for alpha");
+    expect(screen.getByRole("textbox", { name: "Message beta" })).toHaveValue("draft for beta");
+    const files = await screen.findByTestId("files-pane");
+    fireEvent.click(await within(files).findByRole("button", { name: "test.txt", exact: true }));
+    expect(await within(files).findByText("Docked reader contents")).toBeInTheDocument();
+  });
 });

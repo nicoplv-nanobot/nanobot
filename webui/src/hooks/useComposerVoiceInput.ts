@@ -122,9 +122,10 @@ type VoiceInputOptions = Pick<Parameters<typeof useVoiceRecorder>[0],
   "disabled" | "onTranscribeAudio" | "onTranscript" | "wantsWav"> & {
   hostRef?: RefObject<HTMLElement | null>;
   scopeKey?: string | null;
+  shortcutEnabled?: boolean;
 };
 
-export function useComposerVoiceInput({ disabled, hostRef, scopeKey, onTranscribeAudio, onTranscript, wantsWav }: VoiceInputOptions) {
+export function useComposerVoiceInput({ disabled, hostRef, scopeKey, onTranscribeAudio, onTranscript, wantsWav, shortcutEnabled = true }: VoiceInputOptions) {
   const { t } = useTranslation();
   const beginVoiceError = useToastAttempt(scopeKey ?? null);
   const threadVisible = useThreadVisibility();
@@ -181,6 +182,7 @@ export function useComposerVoiceInput({ disabled, hostRef, scopeKey, onTranscrib
         || event.repeat
         || voiceShortcutDownRef.current
         || disabled
+        || !shortcutEnabled
         || !threadVisible
       ) return;
       if (!isActiveVoiceShortcutTarget(hostRef?.current ?? null)) return;
@@ -217,6 +219,7 @@ export function useComposerVoiceInput({ disabled, hostRef, scopeKey, onTranscrib
     endShortcutHold,
     hostRef,
     onTranscribeAudio,
+    shortcutEnabled,
     threadVisible,
     voiceState,
   ]);

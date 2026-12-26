@@ -1655,7 +1655,6 @@ export const ThreadViewport = forwardRef<ThreadViewportHandle, ThreadViewportPro
           operation={navigation.operation}
           placement={navigationAtBottom ? "bottom" : "top"}
           floating
-          className={navigationAtBottom ? "mb-[var(--pane-composer-overlap,0px)]" : undefined}
           style={navigationBottomOffset !== undefined ? { bottom: navigationBottomOffset } : undefined}
           onRetry={navigation.retry}
         /> : null}
@@ -1725,7 +1724,7 @@ function ScrollToBottomGlassButton({
   );
   return (
     <div
-      className="absolute left-1/2 z-20 mb-[var(--pane-composer-overlap,0px)] -translate-x-1/2"
+      className="absolute left-1/2 z-20 -translate-x-1/2"
       style={{ bottom }}
     >
       {motionAllowed ? (

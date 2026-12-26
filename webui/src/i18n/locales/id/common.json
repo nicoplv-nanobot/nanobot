@@ -2672,6 +2672,15 @@
     "resize": "Ubah ukuran pratinjau file",
     "truncated": "Pratinjau dipotong karena file ini besar."
   },
+  "filesPane": {
+    "projectFiles": "File proyek",
+    "showReader": "Kembali ke file",
+    "refresh": "Muat ulang",
+    "emptyDirectory": "Folder ini kosong.",
+    "truncated": "Sebagian file dan folder tidak ditampilkan.",
+    "unavailable": "Daftar file tidak tersedia.",
+    "temporaryListing": "File tidak dapat ditelusuri dalam obrolan sementara."
+  },
   "code": {
     "fallbackLanguage": "kode",
     "copyAria": "Salin kode",
@@ -2692,6 +2701,7 @@
     "layout": "Tata letak",
     "addPane": "Tambah panel",
     "paneLimit": "Maksimal {{count}} panel",
+    "openFilesInNewTab": "Buka di tab ruang kerja baru",
     "movePane": "Pindahkan panel {{title}}",
     "movePaneHint": "Seret untuk memindahkan. Tombol panah juga dapat digunakan",
     "resizePaneBoundary": "Ubah ukuran batas panel {{index}}",

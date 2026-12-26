@@ -13,6 +13,8 @@ interface FilePreviewPanelProps {
   onOpenFilePreview?: (path: string) => void;
   onResolvePath?: (path: string, canonicalPath: string) => void;
   readerStore?: FilePreviewStore;
+  readerPaneKey?: string;
+  readerTabId?: string;
 }
 
 export function FilePreviewPanel({
@@ -24,6 +26,8 @@ export function FilePreviewPanel({
   onOpenFilePreview,
   onResolvePath,
   readerStore,
+  readerPaneKey = sessionKey,
+  readerTabId = path,
 }: FilePreviewPanelProps) {
   const [state, setState] = useState<FilePreviewPanelState>(() => initialPreview
     ? { status: "ready", payload: initialPreview } : { status: "loading" });
@@ -68,7 +72,7 @@ export function FilePreviewPanel({
 
   const handleRetry = useCallback(() => setRetryToken((count) => count + 1), []);
   const reportImageError = useCallback(() => setState({ status: "error" }), []);
-  return <FilePreviewPanelView key={`${sessionKey}:${path}`} path={path} state={state} imageOpen={imageOpen}
-    onOpenFilePreview={onOpenFilePreview} sessionKey={sessionKey} readerStore={readerStore}
+  return <FilePreviewPanelView key={JSON.stringify([readerPaneKey, readerTabId])} path={path} state={state} imageOpen={imageOpen}
+    onOpenFilePreview={onOpenFilePreview} sessionKey={readerPaneKey} readerTabId={readerTabId} readerStore={readerStore}
     onImageOpenChange={setImageOpen} onImageError={reportImageError} onRetry={handleRetry} />;
 }

@@ -2672,6 +2672,15 @@
     "resize": "Ändra storlek på filförhandsvisning",
     "truncated": "Förhandsvisningen är avkortad eftersom filen är stor."
   },
+  "filesPane": {
+    "projectFiles": "Projektfiler",
+    "showReader": "Tillbaka till filen",
+    "refresh": "Uppdatera",
+    "emptyDirectory": "Den här mappen är tom.",
+    "truncated": "Vissa filer och mappar visas inte.",
+    "unavailable": "Fillistan är inte tillgänglig.",
+    "temporaryListing": "Det går inte att bläddra bland filer i tillfälliga chattar."
+  },
   "code": {
     "fallbackLanguage": "kod",
     "copyAria": "Kopiera kod",
@@ -2692,6 +2701,7 @@
     "layout": "Layout",
     "addPane": "Lägg till panel",
     "paneLimit": "Högst {{count}} paneler",
+    "openFilesInNewTab": "Öppna i en ny flik på arbetsytan",
     "movePane": "Flytta panelen {{title}}",
     "movePaneHint": "Dra för att flytta, eller använd piltangenterna.",
     "resizePaneBoundary": "Ändra storlek på panelgräns {{index}}",

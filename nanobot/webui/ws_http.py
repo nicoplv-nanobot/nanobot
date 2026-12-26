@@ -96,6 +96,7 @@ from nanobot.webui.http_utils import (
 from nanobot.webui.ingress_policy import WebUIIngressPolicy
 from nanobot.webui.media_gateway import WebUIMediaGateway
 from nanobot.webui.mutation import MutationResult
+from nanobot.webui.project_file_list import project_file_list_payload
 from nanobot.webui.recovery import RecoveryActionError
 from nanobot.webui.session_automations import serialize_automation_jobs
 from nanobot.webui.session_context import session_context_payload
@@ -205,6 +206,7 @@ _SESSION_TRACE_DETAIL_RE = re.compile(r"^/api/sessions/([^/]+)/webui-thread/trac
 _SESSION_WEBUI_THREAD_RE = re.compile(r"^/api/sessions/([^/]+)/webui-thread$")
 _SESSION_CONTEXT_RE = re.compile(r"^/api/sessions/([^/]+)/context$")
 _SESSION_FILE_PREVIEW_RE = re.compile(r"^/api/sessions/([^/]+)/file-preview$")
+_SESSION_FILE_LIST_RE = re.compile(r"/api/sessions/([^/]+)/file-list")
 _SESSION_AUTOMATIONS_RE = re.compile(r"^/api/sessions/([^/]+)/automations$")
 _SESSION_SUBAGENT_TRACE_DETAIL_RE = re.compile(
     r"^/api/sessions/([^/]+)/subagents/([^/]+)/webui-thread/trace-detail$"
@@ -879,6 +881,10 @@ class GatewayHTTPHandler:
         if m:
             return await asyncio.to_thread(self._handle_file_preview, request, m.group(1))
 
+        m = _SESSION_FILE_LIST_RE.fullmatch(got)
+        if m:
+            return await asyncio.to_thread(self._handle_project_file_list, request, m.group(1))
+
         m = _SESSION_AUTOMATIONS_RE.match(got)
         if m:
             return await asyncio.to_thread(self._handle_session_automations, request, m.group(1))
@@ -1410,6 +1416,24 @@ class GatewayHTTPHandler:
             return _http_error(e.status, e.message)
         return _http_json_response(
             payload,
+            accept_encoding=_combined_list_header(request.headers, "Accept-Encoding"),
+            extra_headers=_NO_STORE_HEADERS,
+        )
+
+    def _handle_project_file_list(self, request: WsRequest, key: str) -> Response:
+        decoded_key = self._authorize_websocket_session(request, key)
+        if isinstance(decoded_key, Response):
+            decoded_key.headers["Cache-Control"] = "no-store"
+            return decoded_key
+        try:
+            scope = self.workspaces.existing_scope_for_session_key(decoded_key, require_valid_project=True)
+            if scope is None:
+                raise WorkspaceScopeError("session not found", status=404)
+            payload = project_file_list_payload(_query_first(_parse_query(request.path), "path"), scope=scope)
+        except WorkspaceScopeError as exc:
+            return _http_response(exc.message.encode("utf-8"), status=exc.status, extra_headers=_NO_STORE_HEADERS)
+        return _http_json_response(
+            dict(payload),
             accept_encoding=_combined_list_header(request.headers, "Accept-Encoding"),
             extra_headers=_NO_STORE_HEADERS,
         )

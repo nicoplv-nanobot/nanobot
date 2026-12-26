@@ -112,9 +112,9 @@ interface ThreadComposerProps {
   disabled?: boolean;
   autoFocus?: boolean;
   onNavigationFocus?: () => void;
+  shortcutEnabled?: boolean;
   placeholder?: string;
   inputAriaLabel?: string;
-  targetPaneControl?: ReactNode;
   expandable?: boolean;
   narrow?: boolean;
   isStreaming?: boolean;
@@ -222,9 +222,9 @@ export const ThreadComposer = memo(function ThreadComposer({
   disabled,
   autoFocus = true,
   onNavigationFocus,
+  shortcutEnabled = true,
   placeholder,
   inputAriaLabel,
-  targetPaneControl,
   expandable = true,
   narrow = false,
   isStreaming = false,
@@ -367,14 +367,14 @@ export const ThreadComposer = memo(function ThreadComposer({
   const hasTouchPrimaryPointer = useMediaQuery("(hover: none) and (pointer: coarse)");
   const hasCoarsePointer = useMediaQuery("(pointer: coarse)");
   const viewportMobileControls = useMediaQuery("(max-width: 639px)");
-  const mobileWorkspaceControls = narrow || viewportMobileControls;
   const isHero = variant === "hero";
-  const mobileInlineThread = mobileWorkspaceControls && !isHero;
   const {
     formRef, mentionOverlayRef, compactControls, narrowUsageControls,
     placeholderMeasureRef, resolvedPlaceholder, displayedPlaceholder, nativeDraftSizing,
     resize, measurement,
   } = useComposerSizing(textareaRef, expandable, placeholder, t);
+  const mobileWorkspaceControls = narrow || viewportMobileControls || (!isHero && compactControls);
+  const mobileInlineThread = mobileWorkspaceControls && !isHero;
   const { draftExpanded, draftOverflows, draftResizeLabel, toggleDraftSize } = resize;
   const fileInputRef = useRef<HTMLInputElement>(null);
   const queueScope = pendingQueueKey ?? temporaryQueueChatId;
@@ -414,13 +414,15 @@ export const ThreadComposer = memo(function ThreadComposer({
   const inspectingPath = pathInspection !== null;
   const { isDragging, onPaste: onAttachmentPaste, onDragEnter, onDragOver, onDragLeave, onDrop } = clipboard;
 
+  const autoFocusAttempted = useRef(false);
   useEffect(() => {
-    if ((!autoFocus && !onNavigationFocus) || interactionDisabled || hasTouchPrimaryPointer || (workspaceError && showProjectPicker)) {
+    if ((!onNavigationFocus && (!autoFocus || autoFocusAttempted.current)) || interactionDisabled || hasTouchPrimaryPointer || (workspaceError && showProjectPicker)) {
       return;
     }
     const el = textareaRef.current;
     if (!el) return;
     const id = requestAnimationFrame(() => {
+      autoFocusAttempted.current = true;
       if (onNavigationFocus || el.ownerDocument.activeElement === el.ownerDocument.body) {
         el.focus({ preventScroll: true });
         onNavigationFocus?.();
@@ -429,11 +431,19 @@ export const ThreadComposer = memo(function ThreadComposer({
     return () => cancelAnimationFrame(id);
   }, [autoFocus, hasTouchPrimaryPointer, interactionDisabled, onNavigationFocus, showProjectPicker, workspaceError]);
 
+  const lastFocusRequest = useRef(0);
   useEffect(() => {
-    if (!focusRequest || interactionDisabled) return;
-    const id = requestAnimationFrame(() => textareaRef.current?.focus());
+    if (lastFocusRequest.current === focusRequest) return;
+    if (!focusRequest || interactionDisabled || !shortcutEnabled) {
+      lastFocusRequest.current = focusRequest;
+      return;
+    }
+    const id = requestAnimationFrame(() => {
+      lastFocusRequest.current = focusRequest;
+      textareaRef.current?.focus();
+    });
     return () => cancelAnimationFrame(id);
-  }, [focusRequest, interactionDisabled]);
+  }, [focusRequest, interactionDisabled, shortcutEnabled]);
 
   const normalizedQuotedContext = useMemo(() => quoteText(quotedContext), [quotedContext]);
 
@@ -679,6 +689,7 @@ export const ThreadComposer = memo(function ThreadComposer({
     shortcutLabel: voiceShortcutLabel, shortcutAria, canSendQueuedPrompt,
   } = useComposerVoiceInput({
     disabled: interactionDisabled || connectionOffline,
+    shortcutEnabled,
     hostRef: formRef,
     scopeKey: pendingQueueKey ?? draftKey,
     onTranscribeAudio: transcribeAudio,
@@ -1265,7 +1276,6 @@ export const ThreadComposer = memo(function ThreadComposer({
             </Button>
             {mobileOverview ? workspaceControl : null}
             {mobileOverview || !mobileWorkspaceControls ? accessControl : null}
-            {!mobileWorkspaceControls ? targetPaneControl : null}
             {recording ? (
               <VoiceRecordingMeter isHero={isHero} recording={recording} />
             ) : inspectingPath && !mobileWorkspaceControls ? (

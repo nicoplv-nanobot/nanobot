@@ -2672,6 +2672,15 @@
     "resize": "Redimensionner l’aperçu du fichier",
     "truncated": "L’aperçu est tronqué car le fichier est volumineux."
   },
+  "filesPane": {
+    "projectFiles": "Fichiers du projet",
+    "showReader": "Revenir au fichier",
+    "refresh": "Actualiser",
+    "emptyDirectory": "Ce dossier est vide.",
+    "truncated": "Certains fichiers et dossiers ne sont pas affichés.",
+    "unavailable": "La liste des fichiers est indisponible.",
+    "temporaryListing": "La navigation dans les fichiers est indisponible dans les discussions temporaires."
+  },
   "code": {
     "fallbackLanguage": "code",
     "copyAria": "Copier le code",
@@ -2692,6 +2701,7 @@
     "layout": "Disposition",
     "addPane": "Ajouter un volet",
     "paneLimit": "{{count}} volets maximum",
+    "openFilesInNewTab": "Ouvrir dans un nouvel onglet de l’espace de travail",
     "movePane": "Déplacer le volet {{title}}",
     "movePaneHint": "Faites glisser pour déplacer. Les flèches fonctionnent aussi",
     "resizePaneBoundary": "Redimensionner la séparation {{index}}",

@@ -1,4 +1,4 @@
-import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useContext, useLayoutEffect, useRef, useState } from "react";
 import { Scrollbar } from "@/components/ui/scrollbar";
 import { createPortal } from "react-dom";
 import { BlurMorph } from "@/components/ui/motion-primitives";
@@ -19,7 +19,7 @@ export type FilePreviewPanelState =
   | { status: "error"; message?: string; routeMissing?: boolean }
   | { status: "ready"; payload: FilePreviewPayload };
 
-export function FilePreviewPanelView({ path, state, imageOpen, onImageOpenChange, onImageError, onOpenFilePreview, onRetry, sessionKey, readerStore }: {
+export function FilePreviewPanelView({ path, state, imageOpen, onImageOpenChange, onImageError, onOpenFilePreview, onRetry, sessionKey, readerTabId = path, readerStore }: {
   path: string;
   state: FilePreviewPanelState;
   imageOpen: boolean;
@@ -28,43 +28,23 @@ export function FilePreviewPanelView({ path, state, imageOpen, onImageOpenChange
   onOpenFilePreview?: (path: string) => void;
   onRetry?: () => void;
   sessionKey?: string;
+  readerTabId?: string;
   readerStore?: FilePreviewStore;
 }) {
   const { t } = useTranslation();
   const actionsHost = useContext(SidebarPanelActionsContext);
   const [mode, setMode] = useState<"preview" | "source">(
-    () => sessionKey && readerStore ? readerStore.getReaderState(sessionKey, path)?.mode ?? "preview" : "preview",
+    () => sessionKey && readerStore ? readerStore.getReaderState(sessionKey, readerTabId)?.mode ?? "preview" : "preview",
   );
   const scrollRef = useRef<HTMLDivElement>(null);
-  const modeRef = useRef(mode);
-  modeRef.current = mode;
-  const modeRestoredRef = useRef(false);
-  const scrollRestoredRef = useRef(false);
   const saveReaderState = (patch: { mode?: "preview" | "source"; scrollTop?: number }) => {
-    if (sessionKey && readerStore) readerStore.saveReaderState(sessionKey, path, patch);
+    if (sessionKey && readerStore) readerStore.saveReaderState(sessionKey, readerTabId, patch);
   };
   useLayoutEffect(() => {
-    if (!modeRestoredRef.current) {
-      // First mount: keep the restored scroll position instead of resetting.
-      modeRestoredRef.current = true;
-      return;
-    }
-    // An intentional mode switch starts at the top and persists as such.
-    if (scrollRef.current) scrollRef.current.scrollTop = 0;
-    saveReaderState({ mode, scrollTop: 0 });
-  }, [mode]);
-  useLayoutEffect(() => {
-    if (state.status !== "ready" || scrollRestoredRef.current || !sessionKey || !readerStore) return;
-    const saved = readerStore.getReaderState(sessionKey, path);
-    if (!saved) return;
-    scrollRestoredRef.current = true;
-    if (scrollRef.current) scrollRef.current.scrollTop = saved.scrollTop;
-  }, [state.status, sessionKey, path, readerStore]);
-  useEffect(() => () => {
-    // Persist the latest mode/scroll when the panel hides or unmounts.
-    if (scrollRef.current) saveReaderState({ mode: modeRef.current, scrollTop: scrollRef.current.scrollTop });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    if (state.status !== "ready" || !sessionKey || !readerStore || !scrollRef.current) return;
+    const saved = readerStore.getReaderState(sessionKey, readerTabId);
+    if (saved) scrollRef.current.scrollTop = saved.scrollTop;
+  }, [state.status, sessionKey, readerTabId, readerStore]);
   const previewKind = fileKindForPath(path);
   const markdown = state.status === "ready" && state.payload.kind !== "image"
     && state.payload.language === "markdown";
@@ -80,7 +60,12 @@ export function FilePreviewPanelView({ path, state, imageOpen, onImageOpenChange
     : null;
 
   const modeLabel = t(mode === "preview" ? "filePreview.source" : "filePreview.preview");
-  const modeControl = <button type="button" onClick={() => setMode(value => value === "preview" ? "source" : "preview")}
+  const modeControl = <button type="button" onClick={() => {
+    const next = mode === "preview" ? "source" : "preview";
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+    saveReaderState({ mode: next, scrollTop: 0 });
+    setMode(next);
+  }}
     className="touch-target inline-flex h-8 items-center justify-center rounded-control px-3 text-xs text-muted-foreground transition-[color,background-color,transform] duration-150 hover:bg-muted/60 hover:text-foreground motion-safe:active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
     <BlurMorph contentKey={mode}>{modeLabel}</BlurMorph>
   </button>;
@@ -92,7 +77,7 @@ export function FilePreviewPanelView({ path, state, imageOpen, onImageOpenChange
           {markdown && (actionsHost ? createPortal(modeControl, actionsHost) : <div className="flex shrink-0 justify-end px-4 py-2">{modeControl}</div>)}
         <div className="relative flex min-h-0 flex-1 flex-col">
           <div ref={scrollRef} data-file-preview-scroll tabIndex={0}
-            onScroll={() => { if (scrollRef.current) saveReaderState({ scrollTop: scrollRef.current.scrollTop }); }}
+            onScroll={(event) => { if (state.status === "ready") saveReaderState({ scrollTop: event.currentTarget.scrollTop }); }}
             className="min-h-0 flex-1 overflow-auto outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60">
             <BlurMorph contentKey={contentKey} variant="block" className={cn("flex min-h-full flex-col", fillViewport && "h-full")}>
             {state.status === "loading" ? (

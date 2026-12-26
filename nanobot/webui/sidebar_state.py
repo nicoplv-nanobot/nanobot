@@ -5,6 +5,7 @@ import copy
 import json
 import math
 import os
+import re
 import threading
 import time
 from pathlib import Path
@@ -29,6 +30,8 @@ _MAX_WORKBENCH_PANES = 4
 _ALLOWED_DENSITIES = {"comfortable", "compact"}
 _ALLOWED_SORTS = {"updated_desc", "created_desc", "title_asc", "manual"}
 _ALLOWED_WORKBENCH_LAYOUTS = {"columns", "rows", "grid", "bsp", "main-stack"}
+_FILES_PANE_PREFIX = "files:"
+_FILES_PANE_KEY = re.compile(r"files:[a-z0-9-]{1,80}")
 _SIDEBAR_STATE_WRITE_LOCK = threading.Lock()
 
 
@@ -85,10 +88,9 @@ def _clean_split_ratios(value: Any) -> list[float]:
     for raw_ratio in cast(list[Any], value)[: _MAX_WORKBENCH_PANES - 1]:
         if isinstance(raw_ratio, bool) or not isinstance(raw_ratio, (int, float)):
             continue
-        ratio = float(raw_ratio)
-        if not math.isfinite(ratio):
+        if isinstance(raw_ratio, float) and not math.isfinite(raw_ratio):
             continue
-        ratios.append(round(min(0.95, max(0.05, ratio)), 4))
+        ratios.append(round(min(0.95, max(0.05, raw_ratio)), 4))
     return ratios
 
 
@@ -145,11 +147,26 @@ def _clean_view(value: Any) -> dict[str, Any]:
     }
 
 
+def _clean_files_pane(pane_key: str, raw: Any) -> dict[str, str] | None:
+    if not _FILES_PANE_KEY.fullmatch(pane_key) or not isinstance(raw, dict):
+        return None
+    descriptor = cast(dict[str, Any], raw)
+    if descriptor.get("kind") != "files":
+        return None
+    cleaned = {"kind": "files"}
+    source_key = _clean_string(descriptor.get("sourceSessionKey"))
+    if source_key and not source_key.startswith(_FILES_PANE_PREFIX):
+        # A restore hint, never a grant of filesystem access.
+        cleaned["sourceSessionKey"] = source_key
+    return cleaned
+
+
 def _clean_workbench(value: Any) -> dict[str, Any]:
     if not isinstance(value, dict):
         return {"version": 1, "tabs": {}}
     workbench = cast(dict[str, Any], value)
-    if workbench.get("version") != 1:
+    version = workbench.get("version")
+    if version is True or version != 1:
         return {"version": 1, "tabs": {}}
     raw_tabs = workbench.get("tabs")
     if not isinstance(raw_tabs, dict):
@@ -159,18 +176,27 @@ def _clean_workbench(value: Any) -> dict[str, Any]:
     claimed_panes: set[str] = set()
     for raw_tab_key, raw_tab in list(cast(dict[Any, Any], raw_tabs).items())[:_MAX_MAP_ITEMS]:
         tab_key = _clean_string(raw_tab_key)
-        if tab_key is None or not isinstance(raw_tab, dict):
+        if tab_key is None or tab_key in tabs or not isinstance(raw_tab, dict):
             continue
         tab = cast(dict[str, Any], raw_tab)
-        pane_keys = [
-            key
-            for key in _clean_string_list(tab.get("paneKeys"))
-            if key not in claimed_panes
-        ][:_MAX_WORKBENCH_PANES]
-        if not pane_keys:
-            continue
-        explicit = tab.get("explicit") is True
-        if not explicit and len(pane_keys) == 1:
+        raw_files = tab.get("filePanes")
+        raw_files = cast(dict[str, Any], raw_files) if isinstance(raw_files, dict) else {}
+        file_panes: dict[str, dict[str, str]] = {}
+        pane_keys: list[str] = []
+        for key in _clean_string_list(tab.get("paneKeys")):
+            if key in claimed_panes:
+                continue
+            if key.startswith(_FILES_PANE_PREFIX):
+                descriptor = _clean_files_pane(key, raw_files.get(key))
+                if descriptor is None:
+                    continue
+                file_panes[key] = descriptor
+            pane_keys.append(key)
+            if len(pane_keys) == _MAX_WORKBENCH_PANES:
+                break
+        title = _clean_string(tab.get("title"), max_len=_MAX_TITLE_LEN)
+        explicit = tab.get("explicit") is True or title is not None
+        if not pane_keys or (len(pane_keys) == 1 and not explicit and not file_panes):
             continue
         requested_layout_pane_keys = [
             key for key in _clean_string_list(tab.get("layoutPaneKeys")) if key in pane_keys
@@ -178,18 +204,25 @@ def _clean_workbench(value: Any) -> dict[str, Any]:
         layout_pane_keys = requested_layout_pane_keys + [
             key for key in pane_keys if key not in requested_layout_pane_keys
         ]
+        requested_minimized = set(_clean_string_list(tab.get("minimizedPaneKeys")))
+        if requested_minimized.issuperset(pane_keys):
+            requested_minimized.discard(layout_pane_keys[0])
+        minimized = [key for key in pane_keys if key in requested_minimized]
         claimed_panes.update(pane_keys)
-        raw_layout = tab.get("layout")
-        layout = raw_layout if raw_layout in _ALLOWED_WORKBENCH_LAYOUTS else "columns"
-        title = _clean_string(tab.get("title"), max_len=_MAX_TITLE_LEN)
-        tabs[tab_key] = {
+        layout = tab.get("layout")
+        cleaned_tab = {
             "explicit": explicit,
             "title": title,
             "paneKeys": pane_keys,
             "layoutPaneKeys": layout_pane_keys,
-            "layout": layout,
+            "layout": layout if isinstance(layout, str) and layout in _ALLOWED_WORKBENCH_LAYOUTS else "columns",
             "splitRatios": _clean_split_ratios(tab.get("splitRatios")),
         }
+        if file_panes:
+            cleaned_tab["filePanes"] = file_panes
+        if minimized:
+            cleaned_tab["minimizedPaneKeys"] = minimized
+        tabs[tab_key] = cleaned_tab
     return {"version": 1, "tabs": tabs}
 
 
