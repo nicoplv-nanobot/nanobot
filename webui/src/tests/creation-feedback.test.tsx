@@ -41,6 +41,16 @@ async function open(route: string) {
   act(() => { socket.readyState = 1; socket.onopen?.(); });
   return socket;
 }
+async function startCreation(label: string) {
+  const button = await screen.findByRole("button", { name: label });
+  if (label === "Add pane") {
+    fireEvent.pointerDown(button, { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "New conversation" }));
+  } else {
+    fireEvent.click(button);
+  }
+}
+
 async function creationRequest(socket: Socket, type: "new_chat" | "new_temporary_chat" | "fork_chat") {
   return waitFor(() => {
     const frame = socket.frames.find(frame => frame.type === type);
@@ -138,7 +148,7 @@ describe("creation feedback before the gateway assigns a topic", () => {
 
   it.each(["Add pane", "New chat from here"])("opens the gateway-assigned topic after %s on its originating view", async label => {
     const socket = await open(regularRoute);
-    fireEvent.click(await screen.findByRole("button", { name: label }));
+    await startCreation(label);
     const request_id = await creationRequest(socket, label === "Add pane" ? "new_chat" : "fork_chat");
     await act(async () => socket.receive({ event: "attached", request_id, chat_id: createdId }));
     await waitFor(() => expect(window.location.hash).toBe(`#/chat/websocket%3A${createdId}`));
@@ -154,15 +164,14 @@ describe("creation feedback before the gateway assigns a topic", () => {
   it.each(["Add pane", "New chat from here"])("shows pending and retryable failure for %s, without navigating on a later reply", async label => {
     const socket = await open(regularRoute);
     const type = label === "Add pane" ? "new_chat" : "fork_chat";
-    const start = async () => fireEvent.click(await screen.findByRole("button", { name: label }));
-    await start();
+    await startCreation(label);
     const request_id = await creationRequest(socket, type);
     expect(screen.getAllByRole("status").some(node => node.textContent === label)).toBe(true);
     expect(window.location.hash).toBe(regularRoute);
     await act(async () => socket.receive({ event: "error", request_id, detail: "gateway rejected operation" }));
     expect(await screen.findByText("gateway rejected operation")).toBeVisible();
     socket.frames = [];
-    await start();
+    await startCreation(label);
     const retry = await creationRequest(socket, type);
     fireEvent.click(screen.getByTestId("topbar-new-chat-button"));
     await waitFor(() => expect(window.location.hash).toBe("#/new"));

@@ -161,9 +161,7 @@ export function PreviewPane({
       ? remaining[Math.min(index, remaining.length - 1)]?.id ?? null : activeId;
     onCloseTab(tab.id);
   };
-  return <SidebarPanel ref={setPanelRef} id={id} aria-label={t("previewTabs.title")} data-testid="preview-pane" data-file-preview-panel
-    width={width} isClosing={isClosing} contentClassName={sidePanelSurfaceClassName}
-    header={tabs.length ? <>
+  const header = tabs.length ? <>
         <div ref={tabList} role="tablist" aria-label={t("previewTabs.title")} className="min-w-0 flex-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <SidebarSelectionHighlight activeId={activeId} scope="preview-tabs" targetSelector="[data-preview-tab-active]"
             className="relative isolate flex w-max min-w-full items-center gap-1"
@@ -171,6 +169,7 @@ export function PreviewPane({
           {tabs.map((tab, index) => {
             const selected = tab.id === activeId;
             const name = splitFilePath(tab.value).name;
+            const project = tabProjectName?.(tab);
             const item = <div key={tab.id} role="presentation" data-preview-tab-active={selected ? "" : undefined}
               className={cn(SIDEBAR_SELECTION_ITEM_CLASS, "group flex min-h-8 max-w-56 shrink-0 items-center rounded-t-2xl", selected ? "text-foreground" : "text-muted-foreground hover:bg-muted/50 hover:text-foreground")}>
               <button type="button" role="tab" id={`${id}-tab-${index}`} aria-selected={selected} aria-controls={`${id}-panel`}
@@ -193,7 +192,7 @@ export function PreviewPane({
                 <span aria-hidden className="flex size-3.5 shrink-0 items-center justify-center text-muted-foreground">
                   <FileReferenceIcon kind={fileKindForPath(tab.value)} className="size-3.5" />
                 </span>
-                <span className="truncate">{name}</span>
+                <span className="truncate">{name}{project ? ` (${project})` : ""}</span>
               </button>
               <button type="button" tabIndex={selected ? 0 : -1} aria-label={t("previewTabs.closeTab", { name })} title={t("previewTabs.closeTab", { name })}
                 onClick={() => closeTab(tab, index)}
@@ -201,12 +200,13 @@ export function PreviewPane({
                 <X className="size-3" aria-hidden />
               </button>
             </div>;
-            return <FileActions key={tab.id} path={tab.value} className="shrink-0" onCloseAll={onCloseAll}>{item}</FileActions>;
+            const actions = <FileActions path={tab.value} className="shrink-0" onCloseAll={onCloseAll}>{item}</FileActions>;
+            return <Fragment key={tab.id}>{wrapTab ? wrapTab(tab, actions) : actions}</Fragment>;
           })}
           </SidebarSelectionHighlight>
         </div>
-      </> : <h2 className="px-1 text-sm font-medium text-foreground">{t("previewTabs.emptyTitle")}</h2>}>
-      <button
+      </> : <h2 className="px-1 text-sm font-medium text-foreground">{t("previewTabs.emptyTitle")}</h2>;
+  const resize = <button
         type="button"
         role="separator"
         aria-orientation="vertical"
@@ -231,13 +231,21 @@ export function PreviewPane({
         className="file-preview-resize group absolute inset-y-0 left-0 z-20 hidden w-2 cursor-col-resize touch-none justify-start focus-visible:outline-none [@media(pointer:coarse)]:before:absolute [@media(pointer:coarse)]:before:inset-y-0 [@media(pointer:coarse)]:before:-left-5 [@media(pointer:coarse)]:before:w-11 [@media(pointer:coarse)]:before:content-['']"
       >
         <span aria-hidden className="h-full w-px bg-foreground/25 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
-      </button>
-      {activeTab ? <div ref={panelBodyRef} role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-tab-${tabs.findIndex((tab) => tab.id === activeId)}`} tabIndex={0}
+      </button>;
+  const body = activeTab ? <div ref={panelBodyRef} role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-tab-${tabs.findIndex((tab) => tab.id === activeId)}`} tabIndex={0}
         className="relative flex min-h-0 flex-1 flex-col outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
         {children}
       </div> : <div ref={emptyRef} data-testid="preview-empty" tabIndex={0} aria-label={t("previewTabs.emptyTitle")}
         className="relative flex min-h-0 flex-1 flex-col items-center justify-center gap-1 px-6 text-center outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
         <p className="text-sm text-muted-foreground">{t("previewTabs.empty")}</p>
-      </div>}
+      </div>;
+  if (docked) return <section ref={setPanelRef} id={id} aria-label={t("previewTabs.title")} data-testid="preview-pane" data-file-preview-panel
+    className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+    <div className="flex min-h-9 min-w-0 shrink-0 items-center gap-1 border-b border-border/40 px-2">{header}<div ref={setActionsHost} className="shrink-0" /></div>
+    <SidebarPanelActionsContext.Provider value={actionsHost}>{body}</SidebarPanelActionsContext.Provider>
+  </section>;
+  return <SidebarPanel ref={setPanelRef} id={id} aria-label={t("previewTabs.title")} data-testid="preview-pane" data-file-preview-panel
+    width={width} isClosing={isClosing} contentClassName={sidePanelSurfaceClassName} header={header}>
+    {resize}{body}
   </SidebarPanel>;
 }

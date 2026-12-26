@@ -1,5 +1,5 @@
 import { createPortal } from "react-dom";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -74,12 +74,7 @@ function WorkbenchHarness({
             context.headerActions,
             context.headerPortalTarget,
           ) : null}
-          {context.composerPortalTarget ? createPortal(
-            <div hidden={!context.active}>
-              <textarea aria-label={`Composer ${pane.title}`} />
-            </div>,
-            context.composerPortalTarget,
-          ) : null}
+          <textarea aria-label={`Composer ${pane.title}`} />
         </>
       )}
     />
@@ -156,8 +151,7 @@ describe("PaneWorkbench", () => {
         expect(context.multiplePanes).toBe(false);
         return <div data-testid="local-toolbar">
           {context.headerActions}
-          {context.composerPortalTarget === undefined ? composer : context.composerPortalTarget
-            ? createPortal(composer, context.composerPortalTarget) : null}
+          {composer}
         </div>;
       }} />);
     expect(screen.getByTestId("workbench-header-host")).toBeEmptyDOMElement();
@@ -194,12 +188,13 @@ describe("PaneWorkbench", () => {
     expect(Array.from(focusGrid.children).map((pane) => pane.getAttribute("aria-label"))).toEqual(["Alpha", "Beta"]);
     expect(screen.getByRole("button", { name: "Focus Alpha" })).toHaveAttribute("data-multiple-panes", "true");
     expect(screen.getByRole("button", { name: "Focus Beta" })).toHaveAttribute("data-multiple-panes", "true");
-    expect(within(screen.getByTestId("workbench-composer-host")).getByLabelText("Composer Beta")).toBeVisible();
-    expect(screen.getByLabelText("Composer Alpha")).not.toBeVisible();
+    const betaInput = screen.getByRole("textbox", { name: "Composer Beta" });
+    fireEvent.change(betaInput, { target: { value: "Beta draft" } });
     fireEvent.pointerDown(within(screen.getByRole("region", { name: "Alpha" })).getByRole("button", { name: "Focus Alpha" }));
     expect(Array.from(focusGrid.children).map((pane) => pane.getAttribute("aria-label"))).toEqual(["Alpha", "Beta"]);
-    expect(screen.getByLabelText("Composer Alpha")).toBeVisible();
-    expect(screen.getByLabelText("Composer Beta")).not.toBeVisible();
+    expect(screen.getByRole("textbox", { name: "Composer Alpha" })).toBeVisible();
+    expect(betaInput).toBeVisible();
+    expect(betaInput).toHaveValue("Beta draft");
     cleanup();
 
     const onHorizontalOrder = vi.fn();
@@ -327,7 +322,7 @@ describe("PaneWorkbench", () => {
     expect([delta.style.gridColumn, delta.style.gridRow]).toEqual(["3 / 4", "2 / 3"]);
   });
 
-  it("renders only the active pane and hides workbench controls on mobile", () => {
+  it("switches between conversations and Files in a single-slot compact grid without a composer host", async () => {
     vi.stubGlobal("matchMedia", vi.fn((query: string) => ({
       matches: query.includes("max-width: 767px"),
       media: query,
@@ -338,46 +333,178 @@ describe("PaneWorkbench", () => {
       removeEventListener: vi.fn(),
       dispatchEvent: vi.fn(),
     })));
-    const panes = ["alpha", "beta", "gamma", "delta"].map((key) => ({ key, title: key }));
-    const props = {
-      panes,
-      layout: "bsp" as const,
-      showLayoutControl: true,
-      onActivatePane: vi.fn(),
-      onAddPane: vi.fn(),
-      onLayoutChange: vi.fn(),
-      onPaneOrderChange: vi.fn(),
-      renderPane: (pane: { key: string; title: string }, context: {
-        headerActions: ReactNode;
-        multiplePanes: boolean;
-        composerPortalTarget: HTMLElement | null | undefined;
-      }) => <>{context.headerActions}<span data-multiple-panes={context.multiplePanes}>{pane.title}</span>
-        {context.composerPortalTarget ? createPortal(
-          <textarea aria-label={`Composer ${pane.title}`} />, context.composerPortalTarget,
-        ) : null}
-      </>,
-    };
+    const user = userEvent.setup();
+    const onRestorePane = vi.fn();
+    function CompactHarness() {
+      const [active, setActive] = useState("alpha");
+      const [minimized, setMinimized] = useState(["gamma"]);
+      return <PaneWorkbench
+        panes={[
+          { key: "alpha", title: "Alpha" },
+          { key: "files", title: "Files", kind: "files" },
+          { key: "gamma", title: "Gamma" },
+        ]}
+        layout="bsp"
+        showLayoutControl
+        activePaneKey={active}
+        maximizedPaneKey="alpha"
+        minimizedPaneKeys={minimized}
+        onActivatePane={setActive}
+        onRestorePane={(key) => {
+          onRestorePane(key);
+          setMinimized([]);
+          setActive(key);
+        }}
+        onAddPane={vi.fn()}
+        onOpenFiles={vi.fn()}
+        onLayoutChange={vi.fn()}
+        onPaneOrderChange={vi.fn()}
+        renderPane={(pane, context) => (
+          <span data-multiple-panes={context.multiplePanes}>{pane.title}</span>
+        )}
+      />;
+    }
 
-    const { rerender } = render(<PaneWorkbench {...props} activePaneKey="gamma" />);
-    expect(screen.getByTestId("pane-grid").children).toHaveLength(1);
-    expect(screen.getByTestId("workbench-pane-gamma")).toBeInTheDocument();
-    expect(screen.getByText("gamma", { selector: "span" })).toHaveAttribute("data-multiple-panes", "false");
-    expect(within(screen.getByTestId("workbench-composer-host")).getByRole("textbox", { name: "Composer gamma" })).toBeVisible();
+    render(<CompactHarness />);
+    const grid = screen.getByTestId("pane-grid");
+    const switcher = screen.getByRole("button", { name: "Switch pane" });
+    expect(grid.children).toHaveLength(1);
+    expect(within(grid).getByText("Alpha")).toHaveAttribute("data-multiple-panes", "false");
     expect(screen.queryByRole("button", { name: "Layout" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Add pane" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add pane" })).toBeVisible();
     expect(screen.queryByRole("separator")).not.toBeInTheDocument();
 
-    rerender(<PaneWorkbench {...props} activePaneKey="delta" />);
-    expect(screen.getByTestId("pane-grid").children).toHaveLength(1);
-    expect(screen.getByTestId("workbench-pane-delta")).toBeInTheDocument();
-    expect(within(screen.getByTestId("workbench-composer-host")).getByRole("textbox", { name: "Composer delta" })).toBeVisible();
-    expect(screen.queryByTestId("workbench-pane-gamma")).not.toBeInTheDocument();
+    switcher.focus();
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getByRole("menuitemradio", { name: "Alpha" })).toHaveAttribute("aria-checked", "true");
+    await user.keyboard("{ArrowDown}{Enter}");
+    expect(grid.children).toHaveLength(1);
+    expect(within(grid).getByRole("region", { name: "Files" })).toBeVisible();
+    expect(switcher).toHaveFocus();
+    expect(screen.queryByTestId("workbench-pane-alpha")).not.toBeInTheDocument();
+
+    await user.click(switcher);
+    await user.click(screen.getByRole("menuitemradio", { name: "Gamma" }));
+    expect(onRestorePane).toHaveBeenCalledWith("gamma");
+    expect(grid.children).toHaveLength(1);
+    expect(within(grid).getByRole("region", { name: "Gamma" })).toBeVisible();
   });
 
-  it("keeps detach out of vertical ArrowDown in target switcher, restores focus on Escape, reflects forced-grid fallback, and lists >12 attachable topics", async () => {
+  it("adds conversations and can reopen or add another Files pane, without exceeding the pane limit", async () => {
+    const user = userEvent.setup();
+    const onAddPane = vi.fn();
+    const onOpenFiles = vi.fn();
+    const props = {
+      activePaneKey: "alpha",
+      layout: "columns" as const,
+      showLayoutControl: false,
+      onActivatePane: vi.fn(),
+      onAddPane,
+      onOpenFiles,
+      onLayoutChange: vi.fn(),
+      onPaneOrderChange: vi.fn(),
+      renderPane: (_pane, context) => context.headerActions,
+    } satisfies Omit<Parameters<typeof PaneWorkbench>[0], "panes">;
+    const alpha = { key: "alpha", title: "Alpha" };
+    const file = { key: "files", title: "Files", kind: "files" as const };
+    const { rerender } = render(<PaneWorkbench {...props} panes={[alpha]} />);
+    const openAdd = async () => user.click(screen.getByRole("button", { name: "Add pane" }));
+    await openAdd();
+    expect(screen.queryByRole("menuitem", { name: "Open another Files pane" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("menuitem", { name: "New conversation" }));
+    expect(onAddPane).toHaveBeenCalledOnce();
+    await openAdd();
+    await user.click(screen.getByRole("menuitem", { name: "Files", exact: true }));
+    expect(onOpenFiles).toHaveBeenLastCalledWith(false);
+
+    rerender(<PaneWorkbench {...props} panes={[alpha, file]} activePaneKey="files" />);
+    await openAdd();
+    await user.click(screen.getByRole("menuitem", { name: "Open another Files pane" }));
+    expect(onOpenFiles).toHaveBeenLastCalledWith(true);
+    rerender(<PaneWorkbench {...props} panes={[alpha, file]} activePaneKey="files" addPaneDisabled addPaneDisabledLabel="Maximum panes" />);
+    await openAdd();
+    expect(screen.getByRole("menuitem", { name: "New conversation" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("menuitem", { name: "Open another Files pane" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByText("Maximum panes")).toBeVisible();
+    await user.click(screen.getByRole("menuitem", { name: "Files", exact: true }));
+    expect(onOpenFiles.mock.calls).toEqual([[false], [true], [false]]);
+  });
+
+  it("keeps desktop pane contents mounted through maximize and minimize, restoring layout and closing via detach", async () => {
+    const user = userEvent.setup();
+    const onDetachPane = vi.fn();
+    function DesktopHarness() {
+      const [active, setActive] = useState("alpha");
+      const [minimized, setMinimized] = useState<string[]>([]);
+      const [maximized, setMaximized] = useState<string>();
+      const [panes, setPanes] = useState([
+        { key: "alpha", title: "Alpha" },
+        { key: "files", title: "Files", kind: "files" as const },
+      ]);
+      return <PaneWorkbench
+        panes={panes}
+        layout="rows"
+        showLayoutControl
+        activePaneKey={active}
+        minimizedPaneKeys={minimized}
+        maximizedPaneKey={maximized}
+        onActivatePane={setActive}
+        onMinimizePane={(key) => {
+          setMinimized([key]);
+          setActive("files");
+        }}
+        onRestorePane={(key) => {
+          setMinimized([]);
+          setActive(key);
+        }}
+        onMaximizePane={(key) => setMaximized(current => current === key ? undefined : key)}
+        onDetachPane={(key) => {
+          onDetachPane(key);
+          setPanes(current => current.filter(pane => pane.key !== key));
+          setActive("files");
+        }}
+        onAddPane={vi.fn()}
+        onLayoutChange={vi.fn()}
+        onPaneOrderChange={vi.fn()}
+        renderPane={(pane, context) => pane.kind === "files" ? <div>File tree</div> : (
+          <div>
+            {context.headerActions}
+            <textarea aria-label="Alpha draft" />
+          </div>
+        )}
+      />;
+    }
+
+    render(<DesktopHarness />);
+    const input = screen.getByRole("textbox", { name: "Alpha draft" });
+    const files = screen.getByTestId("workbench-pane-files");
+    fireEvent.change(input, { target: { value: "Keep the draft" } });
+    await user.click(screen.getByRole("button", { name: "Maximize Alpha pane" }));
+    expect(files).not.toBeVisible();
+    expect(screen.getAllByRole("region", { name: /Alpha|Files/ })).toHaveLength(1);
+    expect(screen.queryByRole("separator")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Restore pane layout" }));
+    expect(screen.getByRole("region", { name: "Files" })).toBe(files);
+    expect(screen.getByRole("separator")).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Minimize Alpha pane" }));
+    expect(input).not.toBeVisible();
+    expect(input).toBeInTheDocument();
+    expect(files).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Minimize Files pane" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Minimized panes" }));
+    await user.click(screen.getByRole("menuitem", { name: "Restore Alpha pane" }));
+    expect(screen.getByRole("textbox", { name: "Alpha draft" })).toBe(input);
+    expect(input).toHaveValue("Keep the draft");
+    await user.click(screen.getByRole("button", { name: "Close Alpha pane" }));
+    expect(onDetachPane).toHaveBeenCalledWith("alpha");
+    expect(input).not.toBeInTheDocument();
+    expect(files).toBeVisible();
+  });
+
+  it("restores menu focus on Escape, reflects forced-grid fallback, and lists >12 attachable topics", async () => {
     const user = userEvent.setup();
     const onActivatePane = vi.fn();
-    const onDetachPane = vi.fn();
     const onAddPane = vi.fn();
     const onAttachPane = vi.fn();
     const onLayoutChange = vi.fn();
@@ -408,18 +535,14 @@ describe("PaneWorkbench", () => {
           showLayoutControl
           attachableTopics={attachableTopics}
           onActivatePane={onActivatePane}
-          onDetachPane={onDetachPane}
           onAddPane={onAddPane}
           onAttachPane={onAttachPane}
           onLayoutChange={onLayoutChange}
           onPaneOrderChange={vi.fn()}
           renderPane={(pane, ctx) => (
             <>
-              {ctx.active ? ctx.headerActions : null}
+              {ctx.headerActions}
               <span>{pane.title}</span>
-              {ctx.active && ctx.composerPortalTarget && ctx.composerTargetControl
-                ? createPortal(ctx.composerTargetControl, ctx.composerPortalTarget)
-                : null}
             </>
           )}
         />,
@@ -441,16 +564,9 @@ describe("PaneWorkbench", () => {
       await user.keyboard("{Escape}");
       expect(addTrigger).toHaveFocus();
 
-      const targetTrigger = screen.getByTestId("workbench-composer-target");
-      targetTrigger.focus();
-      await user.keyboard("{ArrowDown}");
-      expect(screen.getByRole("menuitem", { name: "Pane 1" })).toHaveFocus();
-      await user.keyboard("{ArrowDown}");
-      expect(screen.getByRole("menuitem", { name: "Pane 2" })).toHaveFocus();
-      await user.keyboard("{ArrowRight}");
-      expect(screen.getByRole("button", { name: "Remove Pane 2 from split" })).toHaveFocus();
-      await user.keyboard("{Enter}");
-      expect(onDetachPane).toHaveBeenCalledWith("p2");
+      await user.click(addTrigger);
+      await user.click(screen.getByTestId("workbench-attach-topic-topic-16"));
+      expect(onAttachPane).toHaveBeenCalledWith("topic-16");
       expect(onActivatePane).not.toHaveBeenCalled();
     } finally {
       vi.stubGlobal("ResizeObserver", originalResizeObserver);

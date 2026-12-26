@@ -1388,7 +1388,7 @@ function Shell({
             if (!tab.paneKeys.length || !tab.paneKeys.every(isFilesPane)) return [];
             const descriptor = tab.filePanes?.[tab.paneKeys[0]];
             const source = descriptor?.sourceSessionKey && fileSources.get(descriptor.sourceSessionKey);
-            return [{ key, title: tab.title ?? (source && source.projectName ? `${filesTitle} · ${source.projectName}` : filesTitle),
+            return [{ key, title: tab.title ?? (source && source.projectName ? `${filesTitle}: ${source.projectName}` : filesTitle),
               select: () => onSelectSidebarTab(key) }];
           })}
           theme={theme}
