@@ -2684,7 +2684,8 @@
   },
   "filesPane": {
     "projectFiles": "Projekta faili",
-    "showReader": "Atgriezties pie faila",
+    "showTree": "Rādīt failu koku",
+    "hideTree": "Slēpt failu koku",
     "refresh": "Atsvaidzināt",
     "emptyDirectory": "Šī mape ir tukša.",
     "truncated": "Daži faili un mapes nav redzami.",
@@ -2718,7 +2719,6 @@
     "paneSwitcher": "Pārslēgt rūti",
     "minimizedPanes": "Minimizētās rūtis",
     "restorePaneNamed": "Atjaunot rūti {{title}}",
-    "minimizePaneNamed": "Minimizēt rūti {{title}}",
     "restorePaneLayout": "Atjaunot rūšu izkārtojumu",
     "maximizePaneNamed": "Maksimizēt rūti {{title}}",
     "closePaneNamed": "Aizvērt rūti {{title}}",

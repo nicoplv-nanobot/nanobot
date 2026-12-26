@@ -5,7 +5,6 @@ import {
   Maximize2,
   MessageSquare,
   Minimize2,
-  Minus,
   PanelLeft,
   PanelsTopLeft,
   Plus,
@@ -24,6 +23,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 
 import { ThreadThemeScene } from "@/components/thread/ThreadThemeScene";
@@ -86,6 +86,8 @@ interface PaneWorkbenchProps {
   layout: WorkbenchLayout;
   chrome?: boolean;
   hideHeaderHost?: boolean;
+  /** When provided, keep pane actions in the workspace bar across focus changes. */
+  actionsPortalTarget?: HTMLElement | null;
   showLayoutControl: boolean;
   addPaneDisabled?: boolean;
   addPaneDisabledLabel?: string;
@@ -93,7 +95,6 @@ interface PaneWorkbenchProps {
   minimizedPaneKeys?: readonly string[];
   maximizedPaneKey?: string | null;
   onActivatePane: (key: string) => void;
-  onMinimizePane?: (key: string) => void;
   onRestorePane?: (key: string) => void;
   /** Toggle between a maximized pane and the tiled layout. */
   onMaximizePane?: (key: string) => void;
@@ -269,6 +270,7 @@ export function PaneWorkbench({
   layout,
   chrome = true,
   hideHeaderHost = false,
+  actionsPortalTarget,
   showLayoutControl,
   addPaneDisabled = false,
   addPaneDisabledLabel,
@@ -276,7 +278,6 @@ export function PaneWorkbench({
   minimizedPaneKeys = EMPTY_PANE_KEYS,
   maximizedPaneKey,
   onActivatePane,
-  onMinimizePane,
   onRestorePane = onActivatePane,
   onMaximizePane,
   onAddPane,
@@ -661,11 +662,10 @@ export function PaneWorkbench({
   const filesPresent = orderedPanes.some((pane) => pane.kind === "files");
   const restorePanes = orderedPanes.filter((pane) => minimized.has(pane.key));
   const attachTopics = onAttachPane ? attachableTopics ?? [] : [];
-  const localToolbar = chrome && (compact || activePane?.kind === "files");
   const addMenuDisabled = addPaneDisabled && !(onOpenFiles && filesPresent);
   const menuClassName = "zen-no-scrollbar max-h-[min(var(--radix-dropdown-menu-content-available-height),22rem)] w-64";
   const headerActions = chrome ? (
-    <div data-workbench-pane-action className="host-no-drag flex min-w-0 items-center gap-0.5">
+    <div data-workbench-pane-action className="host-no-drag order-last flex min-w-0 items-center gap-0.5">
       {compact && orderedPanes.length > 1 ? (
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
@@ -893,16 +893,6 @@ export function PaneWorkbench({
           </DropdownMenuContent>
         </DropdownMenu>
       ) : null}
-      {!compact && activePane && unminimizedPanes.length > 1 && onMinimizePane ? (
-        <HeaderIconButton
-          icon={Minus}
-          label={t("workbench.minimizePaneNamed", { defaultValue: "Minimize {{title}} pane", title: activePane.title })}
-          onClick={() => {
-            captureLayout();
-            onMinimizePane(activePane.key);
-          }}
-        />
-      ) : null}
       {!compact && activePane && (maximizedPane || multiplePanes) && onMaximizePane ? (
         <HeaderIconButton
           icon={maximizedPane ? Minimize2 : Maximize2}
@@ -948,15 +938,10 @@ export function PaneWorkbench({
             />
           </header>
         ) : null}
-        {localToolbar ? (
-          <div className="relative z-10 mt-[var(--topbar-overlay-inset,0px)] flex shrink-0 justify-end px-3">
-            {headerActions}
-          </div>
-        ) : null}
+        {actionsPortalTarget && headerActions ? createPortal(headerActions, actionsPortalTarget) : null}
         <div className={cn(
           "workbench-body relative z-0 min-h-0 flex-1",
-          multiplePanes && !localToolbar && "workbench-split-clear",
-          localToolbar && "[--sidebar-top-inset:0px]",
+          multiplePanes && "workbench-split-clear",
         )}>
           <div
             ref={gridRef}
@@ -1006,7 +991,7 @@ export function PaneWorkbench({
                     multiplePanes,
                     headerPortalTarget: chrome && !hideHeaderHost && multiplePanes ? headerPortalTarget : undefined,
                     navigationFrame: visible && !multiplePanes ? navigationFrame : undefined,
-                    headerActions: active && !localToolbar ? headerActions : null,
+                    headerActions: active && actionsPortalTarget === undefined ? headerActions : null,
                   })}
                   {chrome && visible && multiplePanes ? (
                     <HoverHint

@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ChevronLeft, ChevronRight, FolderOpen, RefreshCw } from "@/icons";
+import { ChevronRight, FolderOpen, PanelLeft, RefreshCw } from "@/icons";
 import { FilePreviewPanel } from "@/components/FilePreviewPanel";
 import { FileReferenceIcon, fileKindForPath } from "@/components/FileReferenceChip";
 import { PreviewPane } from "@/components/PreviewPane";
@@ -62,10 +62,9 @@ function Directory({ path, expanded, setExpanded, load, onOpen, revision }: {
   </>;
 }
 
-function ProjectTree({ source, onOpen }: { source: WorkspaceFileSource; onOpen: (path: string) => void }) {
+function ProjectTree({ source, revision, onOpen }: { source: WorkspaceFileSource; revision: number; onOpen: (path: string) => void }) {
   const { t } = useTranslation();
   const { loadDirectory } = useThreadFiles({ previewSessionKey: source.sessionKey, chatId: source.chatId, temporary: source.temporary, rootPath: source.rootPath });
-  const [revision, setRevision] = useState(0);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const toggle = (path: string) => setExpanded(current => {
     const next = new Set(current);
@@ -73,14 +72,7 @@ function ProjectTree({ source, onOpen }: { source: WorkspaceFileSource; onOpen: 
     return next;
   });
   if (source.temporary) return <p className="px-2 py-1 text-xs text-muted-foreground">{t("filesPane.temporaryListing")}</p>;
-  return <>
-    <button type="button" aria-label={t("filesPane.refresh")} title={t("filesPane.refresh")}
-      className="files-pane-refresh rounded p-1.5 text-muted-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
-      onClick={() => setRevision(value => value + 1)}><RefreshCw className="h-4 w-4" aria-hidden /></button>
-    <div className="min-h-0 overflow-auto px-1 pb-2">
-      <Directory path="." expanded={expanded} setExpanded={toggle} load={loadDirectory} onOpen={onOpen} revision={revision} />
-    </div>
-  </>;
+  return <Directory path="." expanded={expanded} setExpanded={toggle} load={loadDirectory} onOpen={onOpen} revision={revision} />;
 }
 
 function FileScope({ source, children }: { source: WorkspaceFileSource; children: React.ReactNode }) {
@@ -106,7 +98,6 @@ export function FilesPane({ paneKey, store, sources, active, onOpenFile }: {
   store: FilePreviewStore;
   sources: WorkspaceFileSource[];
   active: boolean;
-  onClosePane?: () => void;
   onOpenFile: (path: string, source: WorkspaceFileSource) => void;
 }) {
   const { t } = useTranslation();
@@ -119,7 +110,10 @@ export function FilesPane({ paneKey, store, sources, active, onOpenFile }: {
   const [treeVisible, setTreeVisible] = useState(true);
   const [treeForTab, setTreeForTab] = useState<string | null>(null);
   const [visited, setVisited] = useState<string[]>([]);
+  const [revisions, setRevisions] = useState<Record<string, number>>({});
+  const treeId = useId();
   const treeRef = useRef<HTMLDivElement>(null);
+  const showTreeRef = useRef<HTMLButtonElement>(null);
   const projects = [...new Map(sources.map(source => [source.scopeKey, source] as const).reverse()).values()].reverse();
   const project = projects.find(source => source.scopeKey === projectOverride) ?? activeSource ?? sources[0];
   const compactReader = Boolean(activeTab && treeForTab !== activeTab.id);
@@ -132,10 +126,12 @@ export function FilesPane({ paneKey, store, sources, active, onOpenFile }: {
     if (!project || visited.includes(project.scopeKey)) return;
     setVisited(current => [...current, project.scopeKey]);
   }, [project, visited]);
-  const browse = () => {
-    setTreeVisible(true);
-    setTreeForTab(activeTab?.id ?? null);
-    requestAnimationFrame(() => treeRef.current?.focus({ preventScroll: true }));
+  const treeButtonClass = "shrink-0 rounded p-1.5 text-muted-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring";
+  const toggleTree = (show: boolean) => {
+    setTreeVisible(show);
+    setTreeForTab(show ? activeTab?.id ?? null : null);
+    const target = show ? treeRef : showTreeRef;
+    requestAnimationFrame(() => target.current?.focus({ preventScroll: true }));
   };
   const activateFile = (id: string) => {
     setProjectOverride(undefined);
@@ -146,29 +142,40 @@ export function FilesPane({ paneKey, store, sources, active, onOpenFile }: {
     <div data-testid="files-pane" data-active={active} className="files-pane flex min-h-0 min-w-0 flex-1 flex-col" aria-label={t("previewTabs.files")}>
       <LocalToastViewport surface="preview" />
       <div className="files-pane-layout" data-tree-visible={treeVisible} data-compact-reader={compactReader}>
-        <div ref={treeRef} tabIndex={-1} className="files-pane-tree min-w-0 flex-col overflow-hidden border-border" aria-label={t("filesPane.projectFiles")}>
-          <div className="flex min-h-9 min-w-0 items-center gap-1 px-2 pe-9 text-sm">
+        <div id={treeId} ref={treeRef} tabIndex={-1} className="files-pane-tree min-w-0 flex-col overflow-hidden border-border" aria-label={t("filesPane.projectFiles")}>
+          <div className="flex min-h-9 min-w-0 shrink-0 items-center gap-1 border-b border-border/40 px-2 text-sm">
             {project && projects.length > 1 ? <select aria-label={t("filesPane.projectFiles")} value={project.scopeKey}
               className="min-w-0 flex-1 truncate rounded bg-transparent py-1" onChange={event => setProjectOverride(event.target.value)}>
               {projects.map(source => <option key={source.scopeKey} value={source.scopeKey}>{source.projectName || t("filesPane.projectFiles")}</option>)}
-            </select> : <span className="min-w-0 truncate font-medium" title={project?.rootPath}>{project?.projectName || t("filesPane.projectFiles")}</span>}
-            {activeTab && <button type="button" className="files-pane-tree-return rounded px-1 hover:bg-muted" onClick={() => setTreeForTab(null)}>{t("filesPane.showReader")}</button>}
+            </select> : <span className="min-w-0 flex-1 truncate font-medium" title={project?.rootPath}>{project?.projectName}</span>}
+            {project && !project.temporary && <button type="button" className={treeButtonClass}
+              aria-label={t("filesPane.refresh")} title={t("filesPane.refresh")}
+              onClick={() => setRevisions(current => ({ ...current, [project.scopeKey]: (current[project.scopeKey] ?? 0) + 1 }))}>
+              <RefreshCw className="h-4 w-4" aria-hidden />
+            </button>}
+            <button type="button" className={treeButtonClass} aria-controls={treeId} aria-expanded
+              aria-label={t("filesPane.hideTree")} title={t("filesPane.hideTree")} onClick={() => toggleTree(false)}>
+              <PanelLeft className="h-4 w-4" aria-hidden />
+            </button>
           </div>
           {project ? [...new Set([...visited, project.scopeKey])].map(scopeKey => {
             const source = projects.find(item => item.scopeKey === scopeKey);
             if (!source) return null;
-            return <div key={scopeKey} hidden={project.scopeKey !== scopeKey} className="min-h-0 flex-1 flex-col aria-hidden:hidden">
-              <ProjectTree source={source} onOpen={path => { setProjectOverride(undefined); setTreeForTab(null); onOpenFile(path, source); }} />
+            return <div key={scopeKey} hidden={project.scopeKey !== scopeKey} className="min-h-0 flex-1 overflow-auto px-1 pb-2">
+              <ProjectTree source={source} revision={revisions[scopeKey] ?? 0}
+                onOpen={path => { setProjectOverride(undefined); setTreeForTab(null); onOpenFile(path, source); }} />
             </div>;
           }) : <p className="px-2 py-1 text-xs text-muted-foreground" role="status">{t("filesPane.unavailable")}</p>}
         </div>
         <div className="files-pane-reader min-h-0 min-w-0 flex-col overflow-hidden">
-          <button type="button" className="files-pane-tree-back items-center gap-1 px-2 py-1 text-sm hover:bg-muted" onClick={browse}>
-            <ChevronLeft className="h-4 w-4 shrink-0" aria-hidden />{t("filesPane.projectFiles")}
-          </button>
-          <button type="button" className="files-pane-tree-toggle self-start px-2 py-1 text-xs text-muted-foreground hover:bg-muted"
-            aria-expanded={treeVisible} onClick={() => setTreeVisible(value => !value)}>{t("filesPane.projectFiles")}</button>
           <PreviewPane docked tabs={tabs} activeId={activeTab?.id ?? null} onSelect={activateFile}
+            dockedHeaderStart={
+              <button ref={showTreeRef} type="button" className={`files-pane-show-tree ${treeButtonClass}`}
+                aria-controls={treeId} aria-expanded={false} aria-label={t("filesPane.showTree")} title={t("filesPane.showTree")}
+                onClick={() => toggleTree(true)}>
+                <PanelLeft className="h-4 w-4" aria-hidden />
+              </button>
+            }
             onCloseTab={closeTab} onCloseAll={() => store.closeAll(paneKey)}
             tabProjectName={tab => tabs.some(other => other.source?.scopeKey !== tab.source?.scopeKey) ? tab.source?.projectName : undefined}
             wrapTab={(tab, item) => { const source = findSource(tab); return source ? <FileScope source={source}>{item}</FileScope> : item; }}>

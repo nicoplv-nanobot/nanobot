@@ -2693,7 +2693,8 @@
   },
   "filesPane": {
     "projectFiles": "Файлы проекта",
-    "showReader": "Вернуться к файлу",
+    "showTree": "Показать дерево файлов",
+    "hideTree": "Скрыть дерево файлов",
     "refresh": "Обновить",
     "emptyDirectory": "Эта папка пуста.",
     "truncated": "Отображаются не все файлы и папки.",
@@ -2728,7 +2729,6 @@
     "paneSwitcher": "Переключить панель",
     "minimizedPanes": "Свёрнутые панели",
     "restorePaneNamed": "Восстановить панель {{title}}",
-    "minimizePaneNamed": "Свернуть панель {{title}}",
     "restorePaneLayout": "Восстановить макет панелей",
     "maximizePaneNamed": "Развернуть панель {{title}}",
     "closePaneNamed": "Закрыть панель {{title}}",

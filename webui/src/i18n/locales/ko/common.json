@@ -2675,7 +2675,8 @@
   },
   "filesPane": {
     "projectFiles": "프로젝트 파일",
-    "showReader": "파일로 돌아가기",
+    "showTree": "파일 트리 표시",
+    "hideTree": "파일 트리 숨기기",
     "refresh": "새로고침",
     "emptyDirectory": "이 폴더는 비어 있습니다.",
     "truncated": "일부 파일과 폴더가 표시되지 않습니다.",
@@ -2708,7 +2709,6 @@
     "paneSwitcher": "창 전환",
     "minimizedPanes": "최소화된 창",
     "restorePaneNamed": "{{title}} 창 복원",
-    "minimizePaneNamed": "{{title}} 창 최소화",
     "restorePaneLayout": "창 배치 복원",
     "maximizePaneNamed": "{{title}} 창 최대화",
     "closePaneNamed": "{{title}} 창 닫기",

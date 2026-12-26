@@ -1103,15 +1103,6 @@ function Shell({
     focusWorkbenchPane(paneKey);
   }, [activeTabKey, focusWorkbenchPane]);
 
-  const onMinimizePane = useCallback((paneKey: string) => {
-    if (!activeTabKey || activeTabKey.startsWith("temp:") || !activeTabState) return;
-    const next = renderedWorkbenchPanes.find(pane => pane.key !== paneKey && !activeTabState.minimizedPaneKeys?.includes(pane.key));
-    if (!next) return;
-    updateWorkbenchState(current => setWorkbenchPaneMinimized(current, activeTabKey, paneKey, true));
-    if (maximizedPane?.key === paneKey) setMaximizedPane(null);
-    if (focusedPaneKey === paneKey) focusWorkbenchPane(next.key, true);
-  }, [activeTabKey, activeTabState, focusWorkbenchPane, focusedPaneKey, maximizedPane?.key, renderedWorkbenchPanes, updateWorkbenchState]);
-
   const onMaximizePane = useCallback((key: string) => {
     if (!activeTabKey) return;
     focusWorkbenchPane(key);
@@ -1482,6 +1473,7 @@ function Shell({
                       splitRatios={renderedWorkbenchSplitRatios}
                       chrome={paneChromeEnabled}
                       hideHeaderHost
+                      actionsPortalTarget={chatVisible ? topBarThreadActionsHost : null}
                       showLayoutControl={activeTabVisible}
                       addPaneDisabled={creatingPane || activePaneLimitReached}
                       addPaneDisabledLabel={activePaneLimitReached
@@ -1503,7 +1495,6 @@ function Shell({
                       onOpenFiles={paneChromeEnabled ? onOpenFilesPane : undefined}
                       minimizedPaneKeys={activeTabState?.minimizedPaneKeys}
                       maximizedPaneKey={maximizedPane?.tab === activeTabKey ? maximizedPane?.key : undefined}
-                      onMinimizePane={activeTabKey?.startsWith("temp:") ? undefined : onMinimizePane}
                       onRestorePane={onActivateWorkbenchPane}
                       onMaximizePane={onMaximizePane}
                       onAddPane={onAddPane}
@@ -1530,7 +1521,7 @@ function Shell({
                       renderPane={(pane, context) => {
                         if (isFilesPane(pane.key) && paneChromeEnabled) {
                           return <FilesPane paneKey={pane.key} store={filePreviewStore} sources={sourcesForFilesPane(pane.key)}
-                            active={context.active} onClosePane={() => onDetachActiveWorkbenchPane(pane.key)}
+                            active={context.active}
                             onOpenFile={(path, source) => openWorkspaceFile(source, path, false, pane.key)} />;
                         }
                         if (!paneChromeEnabled) {
@@ -1665,7 +1656,6 @@ function Shell({
                             hideSidebarToggle
                             hideThemeButton
                             hideHeaderTitle
-                            headerActions={context.headerActions}
                             headerPortalTarget={context.headerPortalTarget}
                             actionsPortalTarget={topBarThreadActionsHost}
                             goalPortalTarget={topBarGoalHost}

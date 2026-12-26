@@ -2675,7 +2675,8 @@
   },
   "filesPane": {
     "projectFiles": "Archivos del proyecto",
-    "showReader": "Volver al archivo",
+    "showTree": "Mostrar árbol de archivos",
+    "hideTree": "Ocultar árbol de archivos",
     "refresh": "Actualizar",
     "emptyDirectory": "Esta carpeta está vacía.",
     "truncated": "No se muestran todos los archivos y carpetas.",
@@ -2708,7 +2709,6 @@
     "paneSwitcher": "Cambiar de panel",
     "minimizedPanes": "Paneles minimizados",
     "restorePaneNamed": "Restaurar el panel {{title}}",
-    "minimizePaneNamed": "Minimizar el panel {{title}}",
     "restorePaneLayout": "Restaurar la disposición de los paneles",
     "maximizePaneNamed": "Maximizar el panel {{title}}",
     "closePaneNamed": "Cerrar el panel {{title}}",

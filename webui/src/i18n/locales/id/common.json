@@ -2675,7 +2675,8 @@
   },
   "filesPane": {
     "projectFiles": "File proyek",
-    "showReader": "Kembali ke file",
+    "showTree": "Tampilkan pohon file",
+    "hideTree": "Sembunyikan pohon file",
     "refresh": "Muat ulang",
     "emptyDirectory": "Folder ini kosong.",
     "truncated": "Sebagian file dan folder tidak ditampilkan.",
@@ -2708,7 +2709,6 @@
     "paneSwitcher": "Ganti panel",
     "minimizedPanes": "Panel yang diminimalkan",
     "restorePaneNamed": "Pulihkan panel {{title}}",
-    "minimizePaneNamed": "Minimalkan panel {{title}}",
     "restorePaneLayout": "Pulihkan tata letak panel",
     "maximizePaneNamed": "Maksimalkan panel {{title}}",
     "closePaneNamed": "Tutup panel {{title}}",

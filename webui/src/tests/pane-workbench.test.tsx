@@ -335,6 +335,7 @@ describe("PaneWorkbench", () => {
     })));
     const user = userEvent.setup();
     const onRestorePane = vi.fn();
+    const actions = render(<div />).container;
     function CompactHarness() {
       const [active, setActive] = useState("alpha");
       const [minimized, setMinimized] = useState(["gamma"]);
@@ -348,6 +349,7 @@ describe("PaneWorkbench", () => {
         showLayoutControl
         activePaneKey={active}
         maximizedPaneKey="alpha"
+        actionsPortalTarget={actions}
         minimizedPaneKeys={minimized}
         onActivatePane={setActive}
         onRestorePane={(key) => {
@@ -367,7 +369,7 @@ describe("PaneWorkbench", () => {
 
     render(<CompactHarness />);
     const grid = screen.getByTestId("pane-grid");
-    const switcher = screen.getByRole("button", { name: "Switch pane" });
+    const switcher = within(actions).getByRole("button", { name: "Switch pane" });
     expect(grid.children).toHaveLength(1);
     expect(within(grid).getByText("Alpha")).toHaveAttribute("data-multiple-panes", "false");
     expect(screen.queryByRole("button", { name: "Layout" })).not.toBeInTheDocument();
@@ -414,7 +416,7 @@ describe("PaneWorkbench", () => {
     await user.click(screen.getByRole("menuitem", { name: "New conversation" }));
     expect(onAddPane).toHaveBeenCalledOnce();
     await openAdd();
-    await user.click(screen.getByRole("menuitem", { name: "Files", exact: true }));
+    await user.click(screen.getByRole("menuitem", { name: "Files" }));
     expect(onOpenFiles).toHaveBeenLastCalledWith(false);
 
     rerender(<PaneWorkbench {...props} panes={[alpha, file]} activePaneKey="files" />);
@@ -426,16 +428,17 @@ describe("PaneWorkbench", () => {
     expect(screen.getByRole("menuitem", { name: "New conversation" })).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByRole("menuitem", { name: "Open another Files pane" })).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByText("Maximum panes")).toBeVisible();
-    await user.click(screen.getByRole("menuitem", { name: "Files", exact: true }));
+    await user.click(screen.getByRole("menuitem", { name: "Files" }));
     expect(onOpenFiles.mock.calls).toEqual([[false], [true], [false]]);
   });
 
-  it("keeps desktop pane contents mounted through maximize and minimize, restoring layout and closing via detach", async () => {
+  it("restores previously minimized panes and keeps desktop contents mounted through maximize until close", async () => {
     const user = userEvent.setup();
     const onDetachPane = vi.fn();
+    const actions = render(<div />).container;
     function DesktopHarness() {
-      const [active, setActive] = useState("alpha");
-      const [minimized, setMinimized] = useState<string[]>([]);
+      const [active, setActive] = useState("files");
+      const [minimized, setMinimized] = useState(["alpha"]);
       const [maximized, setMaximized] = useState<string>();
       const [panes, setPanes] = useState([
         { key: "alpha", title: "Alpha" },
@@ -449,10 +452,7 @@ describe("PaneWorkbench", () => {
         minimizedPaneKeys={minimized}
         maximizedPaneKey={maximized}
         onActivatePane={setActive}
-        onMinimizePane={(key) => {
-          setMinimized([key]);
-          setActive("files");
-        }}
+        actionsPortalTarget={actions}
         onRestorePane={(key) => {
           setMinimized([]);
           setActive(key);
@@ -476,8 +476,14 @@ describe("PaneWorkbench", () => {
     }
 
     render(<DesktopHarness />);
-    const input = screen.getByRole("textbox", { name: "Alpha draft" });
+    const input = screen.getByRole("textbox", { hidden: true });
     const files = screen.getByTestId("workbench-pane-files");
+    expect(input).not.toBeVisible();
+    expect(files).toBeVisible();
+    await user.click(within(actions).getByRole("button", { name: "Minimized panes" }));
+    await user.click(screen.getByRole("menuitem", { name: "Restore Alpha pane" }));
+    expect(screen.getByRole("textbox", { name: "Alpha draft" })).toBe(input);
+    expect(screen.queryByRole("button", { name: "Minimize Alpha pane" })).not.toBeInTheDocument();
     fireEvent.change(input, { target: { value: "Keep the draft" } });
     await user.click(screen.getByRole("button", { name: "Maximize Alpha pane" }));
     expect(files).not.toBeVisible();
@@ -487,13 +493,12 @@ describe("PaneWorkbench", () => {
     expect(screen.getByRole("region", { name: "Files" })).toBe(files);
     expect(screen.getByRole("separator")).toBeVisible();
 
-    await user.click(screen.getByRole("button", { name: "Minimize Alpha pane" }));
-    expect(input).not.toBeVisible();
-    expect(input).toBeInTheDocument();
-    expect(files).toBeVisible();
+    await user.click(files);
     expect(screen.queryByRole("button", { name: "Minimize Files pane" })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Minimized panes" }));
-    await user.click(screen.getByRole("menuitem", { name: "Restore Alpha pane" }));
+    await user.click(within(actions).getByRole("button", { name: "Maximize Files pane" }));
+    expect(input).not.toBeVisible();
+    await user.click(within(actions).getByRole("button", { name: "Restore pane layout" }));
+    await user.click(input);
     expect(screen.getByRole("textbox", { name: "Alpha draft" })).toBe(input);
     expect(input).toHaveValue("Keep the draft");
     await user.click(screen.getByRole("button", { name: "Close Alpha pane" }));

@@ -2675,7 +2675,8 @@
   },
   "filesPane": {
     "projectFiles": "Projektfiler",
-    "showReader": "Tillbaka till filen",
+    "showTree": "Visa filträd",
+    "hideTree": "Dölj filträd",
     "refresh": "Uppdatera",
     "emptyDirectory": "Den här mappen är tom.",
     "truncated": "Vissa filer och mappar visas inte.",
@@ -2708,7 +2709,6 @@
     "paneSwitcher": "Byt panel",
     "minimizedPanes": "Minimerade paneler",
     "restorePaneNamed": "Återställ panelen {{title}}",
-    "minimizePaneNamed": "Minimera panelen {{title}}",
     "restorePaneLayout": "Återställ panellayouten",
     "maximizePaneNamed": "Maximera panelen {{title}}",
     "closePaneNamed": "Stäng panelen {{title}}",

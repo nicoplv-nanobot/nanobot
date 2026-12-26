@@ -2684,7 +2684,8 @@
   },
   "filesPane": {
     "projectFiles": "קובצי הפרויקט",
-    "showReader": "חזרה לקובץ",
+    "showTree": "הצגת עץ הקבצים",
+    "hideTree": "הסתרת עץ הקבצים",
     "refresh": "רענון",
     "emptyDirectory": "התיקייה הזו ריקה.",
     "truncated": "חלק מהקבצים והתיקיות אינם מוצגים.",
@@ -2718,7 +2719,6 @@
     "paneSwitcher": "מעבר בין חלוניות",
     "minimizedPanes": "חלוניות ממוזערות",
     "restorePaneNamed": "שחזור החלונית {{title}}",
-    "minimizePaneNamed": "מזעור החלונית {{title}}",
     "restorePaneLayout": "שחזור פריסת החלוניות",
     "maximizePaneNamed": "הגדלת החלונית {{title}}",
     "closePaneNamed": "סגירת החלונית {{title}}",

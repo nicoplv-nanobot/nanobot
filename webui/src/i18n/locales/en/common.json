@@ -2675,7 +2675,8 @@
   },
   "filesPane": {
     "projectFiles": "Project files",
-    "showReader": "Back to file",
+    "showTree": "Show file tree",
+    "hideTree": "Hide file tree",
     "refresh": "Refresh",
     "emptyDirectory": "This folder is empty.",
     "truncated": "Some files and folders are not shown.",
@@ -2708,7 +2709,6 @@
     "paneSwitcher": "Switch pane",
     "minimizedPanes": "Minimized panes",
     "restorePaneNamed": "Restore {{title}} pane",
-    "minimizePaneNamed": "Minimize {{title}} pane",
     "restorePaneLayout": "Restore pane layout",
     "maximizePaneNamed": "Maximize {{title}} pane",
     "closePaneNamed": "Close {{title}} pane",

@@ -2675,7 +2675,8 @@
   },
   "filesPane": {
     "projectFiles": "專案檔案",
-    "showReader": "返回檔案",
+    "showTree": "顯示檔案樹",
+    "hideTree": "隱藏檔案樹",
     "refresh": "重新整理",
     "emptyDirectory": "此資料夾是空的。",
     "truncated": "部分檔案和資料夾未顯示。",
@@ -2708,7 +2709,6 @@
     "paneSwitcher": "切換窗格",
     "minimizedPanes": "已最小化的窗格",
     "restorePaneNamed": "還原 {{title}} 窗格",
-    "minimizePaneNamed": "最小化 {{title}} 窗格",
     "restorePaneLayout": "還原窗格佈局",
     "maximizePaneNamed": "最大化 {{title}} 窗格",
     "closePaneNamed": "關閉 {{title}} 窗格",

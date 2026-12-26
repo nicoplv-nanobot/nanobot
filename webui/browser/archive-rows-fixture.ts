@@ -25,7 +25,8 @@ export async function installArchiveCatalog(page: Page, extraTopics = 0, archive
       archiveRequests.push({ keys: message.payload.keys, archived: message.payload.archived });
       for (const row of sessions) if (message.payload.keys.includes(row.key)) row.archived = message.payload.archived;
     }
-    socket.send(JSON.stringify({ event: "webui_response", request_id: message.request_id, ok: true, result: { ok: true } }));
+    const result = message.action === "sidebar.update" ? message.payload.state : { ok: true };
+    socket.send(JSON.stringify({ event: "webui_response", request_id: message.request_id, ok: true, result }));
   }));
   await page.route("**/api/**", route => {
     const { pathname, searchParams } = new URL(route.request().url());

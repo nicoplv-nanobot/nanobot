@@ -33,6 +33,7 @@ export function PreviewPane({
   onResizeWidth,
   panelId,
   docked = false,
+  dockedHeaderStart,
   tabProjectName,
   wrapTab,
   children,
@@ -53,6 +54,7 @@ export function PreviewPane({
   onResizeWidth?: (width: number) => void;
   panelId?: string;
   docked?: boolean;
+  dockedHeaderStart?: ReactNode;
   tabProjectName?: (tab: PreviewTab) => string | undefined;
   wrapTab?: (tab: PreviewTab, item: ReactNode) => ReactNode;
   children: ReactNode;
@@ -241,7 +243,9 @@ export function PreviewPane({
       </div>;
   if (docked) return <section ref={setPanelRef} id={id} aria-label={t("previewTabs.title")} data-testid="preview-pane" data-file-preview-panel
     className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-    <div className="flex min-h-9 min-w-0 shrink-0 items-center gap-1 border-b border-border/40 px-2">{header}<div ref={setActionsHost} className="shrink-0" /></div>
+    <div className="flex min-h-9 min-w-0 shrink-0 items-center gap-1 border-b border-border/40 px-2">
+      {dockedHeaderStart}{header}<div ref={setActionsHost} className="shrink-0" />
+    </div>
     <SidebarPanelActionsContext.Provider value={actionsHost}>{body}</SidebarPanelActionsContext.Provider>
   </section>;
   return <SidebarPanel ref={setPanelRef} id={id} aria-label={t("previewTabs.title")} data-testid="preview-pane" data-file-preview-panel

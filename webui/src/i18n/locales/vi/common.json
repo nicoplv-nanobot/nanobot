@@ -2675,7 +2675,8 @@
   },
   "filesPane": {
     "projectFiles": "Tệp dự án",
-    "showReader": "Quay lại tệp",
+    "showTree": "Hiện cây tệp",
+    "hideTree": "Ẩn cây tệp",
     "refresh": "Làm mới",
     "emptyDirectory": "Thư mục này trống.",
     "truncated": "Một số tệp và thư mục không được hiển thị.",
@@ -2708,7 +2709,6 @@
     "paneSwitcher": "Chuyển khung",
     "minimizedPanes": "Các khung đã thu nhỏ",
     "restorePaneNamed": "Khôi phục khung {{title}}",
-    "minimizePaneNamed": "Thu nhỏ khung {{title}}",
     "restorePaneLayout": "Khôi phục bố cục các khung",
     "maximizePaneNamed": "Phóng to khung {{title}}",
     "closePaneNamed": "Đóng khung {{title}}",

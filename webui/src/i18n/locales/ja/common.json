@@ -2675,7 +2675,8 @@
   },
   "filesPane": {
     "projectFiles": "プロジェクトのファイル",
-    "showReader": "ファイルに戻る",
+    "showTree": "ファイルツリーを表示",
+    "hideTree": "ファイルツリーを非表示",
     "refresh": "更新",
     "emptyDirectory": "このフォルダーは空です。",
     "truncated": "一部のファイルやフォルダーは表示されていません。",
@@ -2708,7 +2709,6 @@
     "paneSwitcher": "ペインを切り替える",
     "minimizedPanes": "最小化したペイン",
     "restorePaneNamed": "{{title}} ペインを元に戻す",
-    "minimizePaneNamed": "{{title}} ペインを最小化",
     "restorePaneLayout": "ペインの配置を元に戻す",
     "maximizePaneNamed": "{{title}} ペインを最大化",
     "closePaneNamed": "{{title}} ペインを閉じる",

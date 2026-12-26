@@ -162,7 +162,9 @@ describe("preview tabs", () => {
 
   it("renders an empty panel with a Files heading and no tablist when no tab is active", () => {
     const { rerender } = render(
-      <PreviewPane tabs={[]} activeId={null} width={544} isClosing={false} onSelect={() => {}} onCloseTab={() => {}} onCloseAll={() => {}} onResizeStart={() => {}} />,
+      <PreviewPane tabs={[]} activeId={null} width={544} isClosing={false} onSelect={() => {}} onCloseTab={() => {}} onCloseAll={() => {}} onResizeStart={() => {}}>
+        {null}
+      </PreviewPane>,
     );
     expect(screen.getByTestId("preview-pane")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Files" })).toBeInTheDocument();
