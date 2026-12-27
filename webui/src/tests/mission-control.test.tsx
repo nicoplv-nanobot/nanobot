@@ -436,6 +436,11 @@ describe("MissionControlView & WorkspaceTopBar", () => {
     const onSelectSession = vi.fn();
     const splitView = (keys: string[]) => topBar({
       intelligence, activeSession: active, visibleSessionKeys: new Set(keys), onSelectSession, activeDialogues,
+      workbench: {
+        panes: keys.map(key => ({ key, title: intelligence.byKey.get(key)!.title, kind: "conversation" })),
+        activePaneKey: active.session.key,
+        onActivatePane: vi.fn(),
+      },
     });
 
     const splitMounted = render(splitView(panes.map(pane => pane.session.key)));

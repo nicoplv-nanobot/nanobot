@@ -33,8 +33,13 @@ export function useVisiblePanes({
   );
   const renderedWorkbenchPanes = useMemo(() => {
     if (paneChromeEnabled && activeTabState) {
+      // Number duplicate explorers by membership so their labels survive layout reordering.
+      const filesKeys = activeTabState.paneKeys.filter(isFilesPane);
       return activeTabState.layoutPaneKeys.flatMap((key): import("@/components/workbench/PaneWorkbench").WorkbenchPane[] => {
-        if (isFilesPane(key)) return [{ key, kind: "files", title: filesTitle }];
+        if (isFilesPane(key)) {
+          const title = filesKeys.length > 1 ? `${filesTitle} ${filesKeys.indexOf(key) + 1}` : filesTitle;
+          return [{ key, kind: "files", title }];
+        }
         const session = workbenchPaneSessions.find((item) => item.key === key)
           ?? (activeSession?.key === key ? activeSession : null);
         if (!session) return [];

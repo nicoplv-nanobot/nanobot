@@ -510,6 +510,14 @@ describe("App layout", () => {
     expect(screen.getByRole("textbox", { name: "Message alpha" })).toHaveValue("draft for alpha");
     expect(screen.getByRole("textbox", { name: "Message beta" })).toHaveValue("draft for beta");
     const files = await screen.findByTestId("files-pane");
+    const bar = within(screen.getByTestId("topbar-left-capsule"));
+    const filesButton = bar.getByRole("button", { name: "Files" });
+    expect(filesButton).toHaveAttribute("aria-current", "page");
+    expect(bar.getByRole("button", { name: "alpha" })).toBeVisible();
+    expect(bar.getByRole("button", { name: "beta" })).toBeVisible();
+    expect(screen.queryByTestId("topbar-done-button")).not.toBeInTheDocument();
+    fireEvent.keyDown(filesButton, { key: "F2" });
+    expect(bar.queryByRole("textbox")).not.toBeInTheDocument();
     const actions = within(screen.getByTestId("topbar-thread-actions"));
     expect(actions.getByRole("button", { name: "Add pane" })).toBeVisible();
     expect(actions.getByRole("button", { name: "Close Files pane" })).toBeVisible();
@@ -535,5 +543,18 @@ describe("App layout", () => {
     await waitFor(() => expect(actions.getByRole("button", { name: "Maximize Files pane" })).toBeVisible());
     expect(screen.getAllByRole("button", { name: "Add pane" })).toHaveLength(1);
     expect(reader).toBeInTheDocument();
+
+    fireEvent.click(bar.getByRole("button", { name: "beta" }));
+    await waitFor(() => expect(window.location.hash).toBe("#/chat/websocket%3Abeta"));
+    expect(bar.getByRole("button", { name: "Rename: beta" })).toHaveAttribute("aria-current", "page");
+    expect(filesButton).not.toHaveAttribute("aria-current");
+    fireEvent.click(filesButton);
+    await waitFor(() => expect(files).toHaveAttribute("data-active", "true"));
+    expect(reader).toBeVisible();
+    fireEvent.click(bar.getByRole("button", { name: "Close Files pane" }));
+    await waitFor(() => expect(screen.queryByTestId("files-pane")).not.toBeInTheDocument());
+    expect(bar.queryByRole("button", { name: "Files" })).not.toBeInTheDocument();
+    expect(alpha).toHaveValue("draft for alpha");
+    expect(beta).toHaveValue("draft for beta");
   });
 });

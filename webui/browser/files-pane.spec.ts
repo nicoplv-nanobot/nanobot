@@ -29,9 +29,20 @@ test("Files shares the action bar without shifting the panes and toggles the tre
   await expect(page.getByRole("button", { name: /Minimize .* pane/ })).toHaveCount(0);
   const grid = page.getByTestId("pane-grid");
   const top = (await grid.boundingBox())!.y;
-  await page.getByTestId("workbench-pane-websocket:sample-0").getByRole("textbox").click();
+  const bar = page.getByTestId("topbar-left-capsule");
+  const filesButton = bar.getByRole("button", { name: "Files", exact: true });
+  const chatButton = bar.getByRole("button", { name: /^(Rename: )?Review the outline$/ });
+  await expect(filesButton).toHaveAttribute("aria-current", "page");
+  await expect(chatButton).toBeVisible();
+  await expect(bar.getByRole("button", { name: "Field guide" })).toBeVisible();
+  await chatButton.click();
   await expect(files).toHaveAttribute("data-active", "false");
+  await expect(chatButton).toHaveAttribute("aria-current", "page");
+  await expect(filesButton).not.toHaveAttribute("aria-current");
   expect((await grid.boundingBox())!.y).toBe(top);
+  await filesButton.press("Enter");
+  await expect(files).toHaveAttribute("data-active", "true");
+  await expect(bar.locator('[aria-current="page"]')).toHaveText("Files");
   await notes.click();
   await expect(files.getByText("File contents")).toBeVisible();
   await expect(actions.getByRole("button", { name: "Maximize Files pane" })).toBeVisible();
@@ -52,6 +63,7 @@ test("Files shares the action bar without shifting the panes and toggles the tre
 
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(actions.getByRole("button", { name: "Switch pane" })).toBeVisible();
+  await expect(filesButton).toBeHidden();
   await notes.click();
   await expect(show).toBeVisible();
   await show.click();
@@ -60,4 +72,54 @@ test("Files shares the action bar without shifting the panes and toggles the tre
   await hide.click();
   await expect(tabs).toBeVisible();
   await expect(files.getByText("File contents")).toBeVisible();
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await bar.getByTestId("topbar-detach-pane-websocket:sample-0").click();
+  await expect(chatButton).toHaveCount(0);
+  await expect(filesButton).toHaveAttribute("aria-current", "page");
+  await expect(files.getByText("File contents")).toBeVisible();
+  await bar.getByRole("button", { name: "Close Files pane" }).click();
+  await expect(files).toHaveCount(0);
+  await expect(filesButton).toHaveCount(0);
+});
+
+test("the desktop pane bar follows layout order and switches between independent explorers", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await installArchiveCatalog(page);
+  await page.route("**/api/sessions/*/webui-thread*", route => route.fulfill({ json: { schemaVersion: 3, projection: "events", events: [] } }));
+  await page.route("**/file-list?*", route => route.fulfill({ json: { project_path: "/demo/guide", path: ".", entries: [], truncated: false } }));
+  await page.goto("/#/chat/websocket%3Asample-0");
+  const actions = page.getByTestId("topbar-thread-actions");
+  for (const name of ["Files", "Open another Files pane"]) {
+    await actions.getByRole("button", { name: "Add pane" }).click();
+    await page.getByRole("menuitem", { name, exact: true }).click();
+  }
+  const bar = page.getByTestId("topbar-left-capsule");
+  const explorers = bar.getByRole("button", { name: /^Files \d$/ });
+  await expect(explorers).toHaveText(["Files 1", "Files 2"]);
+  await expect(explorers.last()).toHaveAttribute("aria-current", "page");
+  await page.getByRole("button", { name: "Move Files 2 pane" }).press("ArrowLeft");
+  await expect(explorers).toHaveText(["Files 2", "Files 1"]);
+  await explorers.last().click();
+  await actions.getByRole("button", { name: "Maximize Files 1 pane" }).click();
+  await expect(page.getByTestId("files-pane").first()).toBeHidden();
+  await explorers.first().click();
+  await expect(page.getByTestId("files-pane").first()).toHaveAttribute("data-active", "true");
+  await expect(explorers.first()).toHaveAttribute("aria-current", "page");
+  await bar.getByRole("button", { name: "Close Files 1 pane" }).click();
+  await expect(page.getByTestId("files-pane")).toHaveCount(1);
+  await expect(bar.getByRole("button", { name: "Files", exact: true })).toHaveAttribute("aria-current", "page");
+
+  await actions.getByRole("button", { name: "Add pane" }).click();
+  await page.getByRole("menuitem", { name: "Open another Files pane" }).click();
+  await actions.getByRole("button", { name: "Add pane" }).click();
+  await page.getByRole("menuitem", { name: /^Check the illustrations/ }).click();
+  await page.setViewportSize({ width: 768, height: 900 });
+  await expect(bar.getByRole("button", { name: "Rename: Check the illustrations" })).toBeVisible();
+  await expect(explorers).toHaveCount(2);
+  for (const explorer of await explorers.all()) {
+    await expect(explorer).toBeInViewport({ ratio: 1 });
+    expect(await explorer.evaluate(button => button.scrollWidth <= button.clientWidth)).toBe(true);
+  }
 });

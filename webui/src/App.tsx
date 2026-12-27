@@ -728,9 +728,18 @@ function Shell({
     showToast(undoNotice(t("toast.archivedSingle"), undo));
   };
 
+  const revealWorkbenchPane = useCallback((paneKey: string) => {
+    const target = workbenchTabForPane(workbenchState, paneKey);
+    if (target.tab.minimizedPaneKeys?.includes(paneKey)) {
+      updateWorkbenchState(current => setWorkbenchPaneMinimized(current, target.tabKey, paneKey, false));
+    }
+    if (maximizedPane && maximizedPane.key !== paneKey) setMaximizedPane(null);
+  }, [maximizedPane, updateWorkbenchState, workbenchState]);
+
   const onSelectChat = useCallback(
     (key: string, searchTarget?: SearchMessageTarget) => {
       if (deletingKeys.has(key)) return;
+      revealWorkbenchPane(key);
       const selectedTemporary = temporarySessionsRef.current[key];
       const selected = selectedTemporary
         ?? sessions.find((session) => session.key === key);
@@ -750,7 +759,7 @@ function Shell({
         ...(selectedTemporary ? { temporary: true } : {}),
       }, { animate: !visibleInCurrentTab, viewed: true, focusComposer: !searchTarget, searchTarget });
     },
-    [activeTabState, deletingKeys, mobileWorkbench, navigate, sessions, view],
+    [activeTabState, deletingKeys, mobileWorkbench, navigate, revealWorkbenchPane, sessions, view],
   );
 
   const onTogglePin = useCallback((key: string) => {
@@ -851,15 +860,11 @@ function Shell({
 
   const focusWorkbenchPane = useCallback((paneKey: string, replace = false) => {
     const temporary = Boolean(temporarySessionsRef.current[paneKey]);
-    const target = workbenchTabForPane(workbenchState, paneKey);
-    if (target.tab.minimizedPaneKeys?.includes(paneKey)) {
-      updateWorkbenchState(current => setWorkbenchPaneMinimized(current, target.tabKey, paneKey, false));
-    }
-    if (maximizedPane && maximizedPane.key !== paneKey) setMaximizedPane(null);
+    revealWorkbenchPane(paneKey);
     if (paneKey === activeKey) return;
     navigate({ view: "chat", activeKey: paneKey, settingsSection: "overview", temporary },
       { animate: false, viewed: !isFilesPane(paneKey), replace });
-  }, [activeKey, maximizedPane, navigate, updateWorkbenchState, workbenchState]);
+  }, [activeKey, navigate, revealWorkbenchPane]);
 
   const openWorkspaceFile = useCallback((source: WorkspaceFileSource, path?: string, forceNew = false, fromFilesPane?: string) => {
     const anchor = fromFilesPane ?? (!source.temporary && focusedPaneKey && activeTabState?.paneKeys.includes(source.sessionKey)
@@ -1374,7 +1379,11 @@ function Shell({
           activeTemporaryTitle={temporaryChatActive ? headerTitle : null}
           activeTemporaryKey={activeTemporarySession?.key}
           visibleSessionKeys={visibleSessionKeys}
-          groupPanes={workbenchPaneSessions.flatMap(session => sessionIntelligence.byKey.get(session.key) ?? [])}
+          workbench={paneChromeEnabled ? {
+            panes: renderedWorkbenchPanes,
+            activePaneKey: renderedActivePaneKey,
+            onActivatePane: onActivateWorkbenchPane,
+          } : undefined}
           filesWorkspaces={Object.entries(workbenchState.tabs).flatMap(([key, tab]) => {
             if (!tab.paneKeys.length || !tab.paneKeys.every(isFilesPane)) return [];
             const descriptor = tab.filePanes?.[tab.paneKeys[0]];

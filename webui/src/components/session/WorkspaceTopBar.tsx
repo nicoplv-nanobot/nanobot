@@ -31,6 +31,7 @@ import { HostNavigationContext } from "@/components/remote/host-navigation";
 import { LazyHostSwitcher, LazyHostSwitcherMenuItem, LazyHostSwitcherSheet } from "@/components/remote/LazyHostSwitcher";
 import { MutedHandleBadge, SessionStatusDot } from "@/components/session/SessionVisuals";
 import { ActiveDialoguesPanel } from "@/components/session/ActiveDialoguesPanel";
+import type { WorkbenchPane } from "@/components/workbench/PaneWorkbench";
 import type { ActiveDialogue } from "@/hooks/use-active-dialogues";
 import type { SettingsSectionKey } from "@/components/settings/contracts";
 import { currentLocale, setAppLanguage } from "@/i18n";
@@ -124,7 +125,11 @@ export interface WorkspaceTopBarProps {
   activeTemporaryTitle: string | null;
   activeTemporaryKey?: string | null;
   visibleSessionKeys: ReadonlySet<string>;
-  groupPanes?: readonly EnrichedSession[];
+  workbench?: {
+    panes: readonly WorkbenchPane[];
+    activePaneKey: string;
+    onActivatePane: (key: string) => void;
+  };
   filesWorkspaces?: readonly { key: string; title: string; select: () => void }[];
   theme: "light" | "dark";
   hostChromeInset?: boolean;
@@ -170,7 +175,7 @@ export function WorkspaceTopBar({
   activeTemporaryTitle,
   activeTemporaryKey,
   visibleSessionKeys,
-  groupPanes,
+  workbench,
   filesWorkspaces = [],
   theme,
   hostChromeInset = false,
@@ -221,9 +226,14 @@ export function WorkspaceTopBar({
   }, [onThreadActionsHostChange]);
 
   const inChat = view === "chat";
-  const visiblePanes = Array.from(visibleSessionKeys).flatMap(key => intelligence.byKey.get(key) ?? []);
-  const activeGroupPanes = groupPanes && groupPanes.length > 0 ? groupPanes : visiblePanes;
-  const isSplitChat = inChat && !mobile && visiblePanes.length > 1;
+  // Use layout order, not session visibility: a tool can own focus or be the only pane.
+  const paneBar = inChat && !mobile && workbench && (
+    workbench.panes.length > 1 || workbench.panes.some(pane => (pane.kind ?? "conversation") !== "conversation")
+  ) ? workbench : null;
+  const activeGroupPanes = workbench?.panes.flatMap(pane => intelligence.byKey.get(pane.key) ?? []) ?? [];
+  const groupProject = activeGroupPanes[0]?.project;
+  const project = activeSession?.project ?? (paneBar && activeGroupPanes.every(item => item.project.id === groupProject?.id)
+    ? groupProject : undefined);
   const isCompactSplitChat = inChat && mobile && activeGroupPanes.length > 1;
   const activeKey = activeSession?.session.key ?? null;
   const renameKey = activeSession?.session.kind === "channel" ? null : activeKey;
@@ -247,88 +257,80 @@ export function WorkspaceTopBar({
         }} />
     </div>
   );
-  function sessionTitle(pane: EnrichedSession) {
-    const key = pane.session.key;
-    const current = key === activeKey;
-    if (current && !renameKey) return <span key={key} className="min-w-0 truncate font-medium text-foreground/90">{pane.title}</span>;
-    if (isSplitChat) {
-      return (
-        <div
-          key={key}
+  function paneTitle({ key, title, kind = "conversation" }: WorkbenchPane) {
+    const current = key === (paneBar?.activePaneKey ?? activeKey);
+    const conversation = kind === "conversation";
+    const canRename = current && conversation && key === renameKey;
+    if (!paneBar && !canRename) return <span className="min-w-0 truncate font-medium text-foreground/90">{title}</span>;
+    const button = (
+      <HoverHint content={t("chat.doubleClickRename")} side="bottom" enabled={canRename}>
+        <button
+          type="button"
+          ref={canRename ? renameButton : undefined}
+          aria-current={paneBar && current ? "page" : undefined}
+          aria-keyshortcuts={canRename ? "F2" : undefined}
+          aria-label={canRename ? `${t("chat.rename")}: ${title}` : undefined}
           className={cn(
-            "group/pane host-no-drag relative isolate inline-flex h-7 max-w-[10.5rem] min-w-0 items-center gap-0.5 rounded-full transition-colors xl:max-w-[13.5rem]",
-            onDetachPane ? "ps-3 pe-1" : "px-3",
-            current
-              ? "text-foreground"
-              : "text-muted-foreground/75 hover:bg-foreground/[0.045] hover:text-foreground dark:hover:bg-white/[0.06]",
+            "host-no-drag min-w-0 select-none truncate rounded-sm text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            paneBar ? "flex-1" : "h-7 text-foreground/90",
+            current ? "font-medium" : "cursor-pointer",
+            canRename && "cursor-text",
           )}
-        >
-          {current ? (
-            <SegmentedHighlight
-              layoutId="topbar-split-pill"
-              className="pointer-events-none absolute inset-0 -z-[1] rounded-full bg-foreground/[0.075] dark:bg-white/[0.11]"
-            />
-          ) : null}
-          <HoverHint content={t("chat.doubleClickRename")} side="bottom" enabled={current}>
+          onClick={event => {
+            if (!current) {
+              if (conversation) onSelectSession(key);
+              else paneBar?.onActivatePane(key);
+            } else if (canRename && event.detail === 0) setEditingKey(key);
+          }}
+          onDoubleClick={() => { if (canRename) setEditingKey(key); }}
+          onKeyDown={event => { if (canRename && event.key === "F2") { event.preventDefault(); setEditingKey(key); } }}
+        >{title}</button>
+      </HoverHint>
+    );
+    if (!paneBar) return button;
+    const canDetach = onDetachPane && (!conversation || intelligence.byKey.has(key));
+    const closeLabel = conversation
+      ? t("workbench.detachPaneNamed", { defaultValue: "Remove {{title}} from split", title })
+      : t("workbench.closePaneNamed", { defaultValue: "Close {{title}} pane", title });
+    return (
+      <div
+        key={key}
+        className={cn(
+          "group/pane host-no-drag relative isolate inline-flex h-7 min-w-[4.5rem] max-w-[10.5rem] items-center gap-0.5 rounded-full transition-colors xl:max-w-[13.5rem]",
+          canDetach ? "ps-2 pe-0.5 lg:ps-3 lg:pe-1" : "px-3",
+          current
+            ? "text-foreground"
+            : "text-muted-foreground/75 hover:bg-foreground/[0.045] hover:text-foreground dark:hover:bg-white/[0.06]",
+        )}
+      >
+        {current ? (
+          <SegmentedHighlight
+            layoutId="topbar-split-pill"
+            className="pointer-events-none absolute inset-0 -z-[1] rounded-full bg-foreground/[0.075] dark:bg-white/[0.11]"
+          />
+        ) : null}
+        {button}
+        {canDetach ? (
+          <HoverHint
+            content={conversation ? t("workbench.detachPaneHint", { defaultValue: "Remove from split (keeps topic)" }) : closeLabel}
+            side="bottom"
+          >
             <button
               type="button"
-              ref={current ? renameButton : undefined}
-              aria-current={current ? "page" : undefined}
-              aria-keyshortcuts={current ? "F2" : undefined}
-              aria-label={current ? `${t("chat.rename")}: ${pane.title}` : undefined}
+              data-testid={`topbar-detach-pane-${key}`}
+              aria-label={closeLabel}
+              onClick={() => onDetachPane(key)}
               className={cn(
-                "min-w-0 flex-1 select-none truncate rounded-sm text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                current ? "cursor-text font-medium text-foreground" : "cursor-pointer",
+                "icon-action inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-muted-foreground/70 transition-[opacity,background-color,color,scale] duration-150 motion-reduce:transition-none hover:bg-foreground/[0.08] hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:hover:bg-white/[0.12]",
+                current ? "opacity-80" : "opacity-75 media-hover:opacity-0 media-hover:group-hover/pane:opacity-100 group-focus-within/pane:opacity-100",
               )}
-              onClick={event => {
-                if (!current) onSelectSession(key);
-                else if (event.detail === 0) setEditingKey(key);
-              }}
-              onDoubleClick={() => { if (current) setEditingKey(key); }}
-              onKeyDown={event => { if (current && event.key === "F2") { event.preventDefault(); setEditingKey(key); } }}
             >
-              {pane.title}
+              <X className="h-3 w-3" aria-hidden />
             </button>
           </HoverHint>
-          {onDetachPane ? (
-            <HoverHint
-              content={t("workbench.detachPaneHint", { defaultValue: "Remove from split (keeps topic)" })}
-              side="bottom"
-            >
-              <button
-                type="button"
-                data-testid={`topbar-detach-pane-${key}`}
-                aria-label={t("workbench.detachPaneNamed", { defaultValue: "Remove {{title}} from split", title: pane.title })}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  onDetachPane(key);
-                }}
-                className={cn(
-                  "icon-action inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-muted-foreground/70 transition-[opacity,background-color,color,scale] duration-150 motion-reduce:transition-none hover:bg-foreground/[0.08] hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:hover:bg-white/[0.12]",
-                  current ? "opacity-80" : "opacity-75 media-hover:opacity-0 media-hover:group-hover/pane:opacity-100 group-focus-within/pane:opacity-100",
-                )}
-              >
-                <X className="h-3 w-3" aria-hidden />
-              </button>
-            </HoverHint>
-          ) : null}
-        </div>
-      );
-    }
-    return <HoverHint key={key} content={t("chat.doubleClickRename")} side="bottom" enabled={current}>
-      <button type="button" ref={current ? renameButton : undefined}
-        aria-keyshortcuts={current ? "F2" : undefined}
-        aria-label={current ? `${t("chat.rename")}: ${pane.title}` : undefined}
-        className={cn("host-no-drag h-7 min-w-0 select-none truncate rounded-sm text-start",
-          current ? "cursor-text font-medium text-foreground/90" : "text-muted-foreground/70 hover:text-foreground")}
-        onClick={event => {
-          if (!current) onSelectSession(key);
-          else if (event.detail === 0) setEditingKey(key);
-        }}
-        onDoubleClick={() => { if (current) setEditingKey(key); }}
-        onKeyDown={event => { if (current && event.key === "F2") { event.preventDefault(); setEditingKey(key); } }}
-      >{pane.title}</button>
-    </HoverHint>;
+        ) : null}
+      </div>
+    );
   }
 
   const archiveActive = inChat && activeSession && (activeSession.archived
@@ -352,14 +354,15 @@ export function WorkspaceTopBar({
       parent ? { handle: parent.session.handle, title: parent.title } : null,
     );
   }, [activeSession, intelligence.byKey]);
-  const onUnifiedHero = view === "overview" || (inChat && !activeSession && !activeTemporaryTitle);
+  const hasChatBreadcrumb = Boolean(inChat && (paneBar || activeSession || activeTemporaryTitle));
+  const onUnifiedHero = view === "overview" || (inChat && !hasChatBreadcrumb);
   const showNewChatButton = !onUnifiedHero && !(inChat && channelChat);
   const canJumpToTopics = onUnifiedHero && (intelligence.open.length > 0 || temporarySessions.length > 0);
-  const activeScope: OverviewScope = activeSession ? { projectId: activeSession.project.id } : "all";
+  const activeScope: OverviewScope = project ? { projectId: project.id } : "all";
   const currentProjectSessions = useMemo(() => {
-    if (!activeSession) return intelligence.open.filter(item => item.session.kind !== "channel");
-    return intelligence.projects.find(group => group.project.id === activeSession.project.id)?.openSessions ?? [];
-  }, [activeSession, intelligence.open, intelligence.projects]);
+    if (!project) return intelligence.open.filter(item => item.session.kind !== "channel");
+    return intelligence.projects.find(group => group.project.id === project.id)?.openSessions ?? [];
+  }, [project, intelligence.open, intelligence.projects]);
 
   const otherSessions = currentProjectSessions.filter(item => item.session.key !== activeKey).slice(0, 20);
   const otherTemporarySessions = channelChat ? [] : temporarySessions.filter(item => item.key !== activeTemporaryKey);
@@ -409,7 +412,7 @@ export function WorkspaceTopBar({
   const switcher = hasSwitchTarget && (
     <BreadcrumbMenu label={t("workspace.navigation.switchSession")} open={switcherOpen} onOpenChange={setSwitcherOpen}
       testId="topbar-session-switcher" className="w-[17rem] max-h-[min(var(--radix-dropdown-menu-content-available-height),20rem)]">
-      {switcherOpen ? newTopicMenuItem(activeSession?.project ?? null) : null}
+      {switcherOpen ? newTopicMenuItem(project ?? null) : null}
       {switcherOpen && otherTemporarySessions.length > 0 ? (
         <>
           {otherTemporarySessions.map((session) => {
@@ -489,9 +492,9 @@ export function WorkspaceTopBar({
     <BreadcrumbMenu label={t("workspace.navigation.switchProject")} open={rootMenuOpen} onOpenChange={setRootMenuOpen}
       className="zen-no-scrollbar w-56">
       {rootMenuOpen && inChat && intelligence.projects
-        .filter((group) => group.openSessions.length > 0 || group.project.id === activeSession?.project.id)
+        .filter((group) => group.openSessions.length > 0 || group.project.id === project?.id)
         .map((group) => {
-          const isCurrentProject = group.project.id === activeSession?.project.id;
+          const isCurrentProject = group.project.id === project?.id;
           return (
             <DropdownMenuSub key={group.project.id}>
               <DropdownMenuSubTrigger
@@ -554,10 +557,9 @@ export function WorkspaceTopBar({
   );
 
   const breadcrumbArrowClass = "host-no-drag touch-target-hit group/crumb inline-flex h-6 w-5 shrink-0 items-center justify-center rounded-full text-muted-foreground/55 transition-colors duration-150 hover:bg-foreground/[0.055] hover:text-foreground data-[state=open]:text-foreground dark:hover:bg-white/[0.09] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
-  const showHoverSessionDetail = Boolean(inChat && activeSession && !mobile && !isSplitChat);
+  const showHoverSessionDetail = Boolean(inChat && activeSession && !mobile && !paneBar);
   const hideSessionDetailAtRest = showHoverSessionDetail && activeDialoguesPinned;
   const canDragTitlebar = hostChromeInset || (typeof window !== "undefined" && Boolean(window.webkit?.messageHandlers?.nanobotTitlebarDrag));
-  const hasChatBreadcrumb = Boolean(inChat && (activeSession || activeTemporaryTitle));
   const hasSurfaceBreadcrumb = view === "settings" || view === "apps" || view === "automations" || view === "remote";
   const showBackToChat = hasSurfaceBreadcrumb && Boolean(onBackToChat);
   useLiquidGlass(leftCapsuleRef, { rim: "along", refract: true });
@@ -599,8 +601,9 @@ export function WorkspaceTopBar({
             ? (isCompactSplitChat || (!activeSession && Boolean(activeTemporaryKey && onCloseTemporaryChat)) ? "pe-1" : "pe-3.5")
             : hasSurfaceBreadcrumb
               ? "pe-3.5"
-              : inChat && activeSession
-                ? (isSplitChat ? (hasSwitchTarget ? "pe-2" : "pe-1") : showHoverSessionDetail ? "pe-0" : "pe-3.5")
+              : paneBar
+                ? (hasSwitchTarget ? "pe-2" : "pe-1")
+                : showHoverSessionDetail ? "pe-0"
                 : inChat && activeTemporaryTitle
                   ? ((activeTemporaryKey && onCloseTemporaryChat) || hasSwitchTarget ? "pe-2" : "pe-3.5")
                   : "pe-3.5";
@@ -808,36 +811,35 @@ export function WorkspaceTopBar({
           </nav>
         ) : null}
 
-        {inChat && (activeSession || activeTemporaryTitle) ? (
+        {hasChatBreadcrumb ? (
           <div
             className={cn("hidden min-w-0 flex-1 items-center gap-0.5 text-[13px] leading-normal md:flex", !editing && "overflow-hidden")}
           >
-            {activeSession ? (
+            {project ? (
               <>
                 <button
                   type="button"
                   onPointerEnter={onOverviewIntent}
                   onFocus={onOverviewIntent}
                   onClick={() => onOpenOverview(activeScope)}
-                  className="host-no-drag inline-flex h-7 max-w-[8rem] shrink-0 items-center truncate rounded-sm px-0.5 text-muted-foreground/80 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring xl:max-w-[11rem]"
+                  className={cn(
+                    "host-no-drag inline-flex h-7 max-w-[8rem] shrink-0 items-center truncate rounded-sm px-0.5 text-muted-foreground/80 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring xl:max-w-[11rem]",
+                    paneBar && paneBar.panes.length > 2 && "max-lg:hidden",
+                  )}
                 >
-                  <span className="truncate">{activeSession.project.name}</span>
+                  <span className="truncate">{project.name}</span>
                 </button>
                 {projectsMenu}
-
-                {isSplitChat && !mobile && editor ? editor : isSplitChat ? (
-                  <div className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden pl-0.5">
-                    {visiblePanes.map(sessionTitle)}
-                  </div>
-                ) : !showHoverSessionDetail ? (
-                  <div className="flex min-w-0 flex-1 items-center gap-2 pl-0.5">
-                    <MutedHandleBadge handle={activeSession.session.handle} />
-                    <span className="truncate font-medium text-foreground/90">{activeSession.title}</span>
-                  </div>
-                ) : null}
-                {isSplitChat && switcher}
               </>
-            ) : (
+            ) : null}
+            {paneBar ? (
+              <>
+                {editor || <div className="zen-no-scrollbar flex min-w-0 flex-1 items-center gap-1 overflow-x-auto ps-0.5">
+                  {paneBar.panes.map(paneTitle)}
+                </div>}
+                {switcher}
+              </>
+            ) : activeTemporaryTitle ? (
               <>
                 <span className="min-w-0 truncate pl-0.5 font-medium text-foreground/90">
                   {activeTemporaryTitle}
@@ -847,7 +849,7 @@ export function WorkspaceTopBar({
                   aria-label={t("temporaryChat.closeAction", { title: activeTemporaryTitle })}
                   onClick={() => onCloseTemporaryChat(activeTemporaryKey)}><X className="h-3.5 w-3.5" /></button>}
               </>
-            )}
+            ) : null}
           </div>
         ) : null}
         </div>
@@ -878,7 +880,7 @@ export function WorkspaceTopBar({
           >
             <MutedHandleBadge handle={activeSession.session.handle} />
             {editor || <span className="inline-flex min-w-0 items-center gap-0.5">
-              {sessionTitle(activeSession)}
+              {paneTitle({ key: activeSession.session.key, title: activeSession.title })}
               {parentProvenance ? (
                 <HoverHint content={t("thread.subagents.fromParent", { parent: parentProvenance.label })} side="bottom">
                   <button
@@ -909,7 +911,7 @@ export function WorkspaceTopBar({
 
       <div className="pointer-events-auto flex h-9 shrink-0 items-center gap-2">
         <ActiveDialoguesPanel items={activeDialogues} mobile={mobile}
-          allowAutoPin={inChat && !onUnifiedHero && !isSplitChat}
+          allowAutoPin={inChat && !onUnifiedHero && !paneBar}
           activeKey={inChat ? (activeKey ?? activeTemporaryKey ?? null) : null}
           visibleKeys={inChat ? visibleSessionKeys : undefined}
           onSelectSession={onSelectSession}
