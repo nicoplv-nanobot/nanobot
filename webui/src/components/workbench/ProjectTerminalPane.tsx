@@ -15,6 +15,7 @@ export default function ProjectTerminalPane({ sessionKey, active }: { sessionKey
   const toast = useToast();
   const host = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<Terminal | null>(null);
+  const refitRef = useRef<(() => void) | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [endedAttempt, setEndedAttempt] = useState(-1);
   const error = t("workbench.terminalError");
@@ -43,6 +44,7 @@ export default function ProjectTerminalPane({ sessionKey, active }: { sessionKey
       fit.fit();
       if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ cols: terminal.cols, rows: terminal.rows }));
     };
+    refitRef.current = resize;
     const observer = new ResizeObserver(resize);
     observer.observe(container);
     const encode = new TextEncoder();
@@ -84,6 +86,7 @@ export default function ProjectTerminalPane({ sessionKey, active }: { sessionKey
     }).catch(notifyError);
     return () => {
       disposed = true;
+      refitRef.current = null;
       socket?.close();
       observer.disconnect();
       input.dispose();
@@ -93,14 +96,19 @@ export default function ProjectTerminalPane({ sessionKey, active }: { sessionKey
   }, [attempt, client, error, sessionKey, toast]);
 
   useEffect(() => {
-    if (active) terminalRef.current?.focus();
+    if (!active) return;
+    // Refit when the pane becomes the displayed one: compact mode keeps
+    // terminal panes mounted while hidden, and the first fit may have run
+    // against a zero-size host.
+    refitRef.current?.();
+    terminalRef.current?.focus();
   }, [active, attempt]);
 
   return (
-    <div className="relative flex h-full min-h-0 flex-col overflow-hidden bg-[#121212] p-2 text-white"
+    <div className="relative flex h-full min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden bg-[#121212] p-2 text-white"
       style={{ paddingTop: "calc(var(--pane-topbar-inset, var(--topbar-overlay-inset, 0px)) + 0.5rem)" }}
       aria-label={label}>
-      <div ref={host} className="min-h-0 flex-1 overflow-hidden" />
+      <div ref={host} className="min-h-0 w-full min-w-0 flex-1 overflow-hidden" />
       {endedAttempt === attempt && <div className="shrink-0 p-1">
         <Button type="button" size="sm" variant="secondary" onClick={() => setAttempt((value) => value + 1)}>{t("common.retry")}</Button>
       </div>}
