@@ -67,15 +67,22 @@ class ProjectTerminal:
         scope = self._workspaces.existing_scope_for_session_key(session_key, require_valid_project=True)
         if scope is None:
             raise WorkspaceScopeError("session not found", status=404)
-        project = scope.project_path.resolve(strict=True)
-        if self.runtime is not None and project == self._default_workspace:
-            # The default chat has no project: mount the dedicated scratch
-            # folder instead of the gateway workspace itself.
-            project = self.runtime.scratch_root().resolve(strict=True)
+        if self.runtime is not None and scope.project_path.resolve(strict=False) == self._default_workspace:
+            # The default chat has no project: create and mount the dedicated
+            # scratch folder beside the projects directory instead of the
+            # gateway workspace itself.
+            project = self.runtime.ensure_scratch()
+            is_scratch = True
+        else:
+            project = scope.project_path.resolve(strict=True)
+            is_scratch = False
         if any(project.is_relative_to(path) or path.is_relative_to(project) for path in self._protected):
             raise WorkspaceScopeError("project not enabled for terminal access", status=403)
         assert self.runtime is not None
-        self.runtime.project_mount(project)
+        if is_scratch:
+            self.runtime.scratch_mount(project)
+        else:
+            self.runtime.project_mount(project)
         return project
 
     def available(self, connection: ServerConnection, session_key: str, ws_url: str) -> bool:

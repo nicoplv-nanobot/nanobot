@@ -23,20 +23,26 @@ def _request(origin=ORIGIN):
 def terminal(tmp_path, monkeypatch):
     protected = tmp_path / "gateway-state"
     protected.mkdir()
-    root = tmp_path / "project"
-    root.mkdir()
     projects_root = tmp_path / "projects"
-    scratch = projects_root / "scratch"
-    scratch.mkdir(parents=True)
+    root = projects_root / "demo"
+    root.mkdir(parents=True)
+    scratch = tmp_path / "scratch"
     default_workspace = tmp_path / "default-workspace"
     default_workspace.mkdir()
 
     def _project_mount(path):
-        if path not in (root, scratch):
+        if path != root:
             raise ValueError("not a mapped project")
 
+    def _scratch_mount(path):
+        if path != scratch:
+            raise ValueError("not the scratch folder")
+
     runtime = SimpleNamespace(
-        project_mount=Mock(side_effect=_project_mount), serve=AsyncMock(), scratch_root=lambda: scratch,
+        project_mount=Mock(side_effect=_project_mount),
+        scratch_mount=Mock(side_effect=_scratch_mount),
+        ensure_scratch=Mock(return_value=scratch),
+        serve=AsyncMock(),
     )
     monkeypatch.setattr("nanobot.webui.project_terminal.ProjectTerminalRuntime.from_env", lambda: runtime)
     workspaces = SimpleNamespace(existing_scope_for_session_key=Mock(return_value=SimpleNamespace(project_path=root)))
@@ -111,7 +117,9 @@ def test_default_chat_terminal_uses_dedicated_scratch_folder(terminal):
     owner = _connection()
     workspaces.existing_scope_for_session_key.return_value = SimpleNamespace(project_path=default_workspace)
     assert manager.available(owner, KEY, WS_URL)
-    manager.runtime.project_mount.assert_called_with(scratch)
+    manager.runtime.ensure_scratch.assert_called()
+    manager.runtime.scratch_mount.assert_called_with(scratch)
+    manager.runtime.project_mount.assert_not_called()
     assert manager.issue(owner, KEY, WS_URL).status_code == 200
     assert manager._tickets and next(iter(manager._tickets.values())).project == scratch
 
@@ -127,10 +135,26 @@ async def test_default_chat_terminal_serves_scratch_folder(terminal):
     manager.runtime.serve.assert_awaited_once_with(endpoint, scratch)
 
 
-def test_default_chat_terminal_unavailable_when_scratch_folder_missing(terminal):
+def test_default_chat_terminal_creates_missing_scratch_folder(terminal):
     manager, workspaces, _, default_workspace, scratch = terminal
     owner = _connection()
     workspaces.existing_scope_for_session_key.return_value = SimpleNamespace(project_path=default_workspace)
-    manager.runtime.scratch_root = lambda: scratch.parent / "missing-scratch"
+
+    def _ensure():
+        scratch.mkdir(exist_ok=True)
+        return scratch
+
+    manager.runtime.ensure_scratch.side_effect = _ensure
+    assert not scratch.exists()
+    assert manager.available(owner, KEY, WS_URL)
+    assert scratch.is_dir()
+    assert manager.issue(owner, KEY, WS_URL).status_code == 200
+
+
+def test_default_chat_terminal_unavailable_when_scratch_cannot_be_created(terminal):
+    manager, workspaces, _, default_workspace, scratch = terminal
+    owner = _connection()
+    workspaces.existing_scope_for_session_key.return_value = SimpleNamespace(project_path=default_workspace)
+    manager.runtime.ensure_scratch.side_effect = OSError("read-only filesystem")
     assert not manager.available(owner, KEY, WS_URL)
     assert manager.issue(owner, KEY, WS_URL).status_code == 403

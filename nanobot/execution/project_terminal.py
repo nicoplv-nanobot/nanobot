@@ -55,6 +55,8 @@ class ProjectTerminalRuntime:
     image: str
     uid: int
     gid: int
+    scratch_local: Path | None = None
+    scratch_host: Path | None = None
 
     @classmethod
     def from_env(cls) -> ProjectTerminalRuntime | None:
@@ -78,13 +80,72 @@ class ProjectTerminalRuntime:
                 return None
             if not stat.S_ISSOCK(Path(_DAEMON).stat().st_mode):
                 return None
+            scratch_local_raw = os.environ.get("NANOBOT_TERMINAL_SCRATCH", "")
+            scratch_host_raw = os.environ.get("NANOBOT_TERMINAL_HOST_SCRATCH", "")
+            if bool(scratch_local_raw) != bool(scratch_host_raw):
+                return None
+            if scratch_local_raw:
+                scratch_local = Path(scratch_local_raw)
+                scratch_host = Path(scratch_host_raw)
+                if not all(path.is_absolute() and path != Path("/") for path in (scratch_local, scratch_host)):
+                    return None
+                if ".." in scratch_host.parts:
+                    return None
+                if scratch_local == local or scratch_local.is_relative_to(local) or local.is_relative_to(scratch_local):
+                    return None
+                if scratch_host == host or scratch_host.is_relative_to(host) or host.is_relative_to(scratch_host):
+                    return None
+            else:
+                if local.parent == Path("/") or host.parent == Path("/"):
+                    return None
+                scratch_local = local.parent / "scratch"
+                scratch_host = host.parent / "scratch"
         except (OSError, RuntimeError, ValueError):
             return None
-        return cls(docker, local, host, image, uid, gid)
+        return cls(docker, local, host, image, uid, gid, scratch_local, scratch_host)
 
     def scratch_root(self) -> Path:
-        """Dedicated folder mounted for chats that have no project of their own."""
-        return self.local_root / "scratch"
+        """Dedicated folder mounted for chats that have no project of their own.
+
+        Beside the projects directory, at the root of its parent folder, so
+        the projects directory itself stays free of non-project folders.
+        """
+        return self.scratch_local or self.local_root.parent / "scratch"
+
+    def scratch_host_path(self) -> Path:
+        return self.scratch_host or self.host_root.parent / "scratch"
+
+    def ensure_scratch(self) -> Path:
+        """Create the scratch folder on first use and return its canonical path."""
+        configured = self.scratch_root()
+        if configured.is_symlink():
+            raise ValueError("Scratch folder must not be a symlink")
+        created = not configured.is_dir()
+        configured.mkdir(parents=False, exist_ok=True)
+        if configured.is_symlink() or not configured.is_dir():
+            raise ValueError("Scratch folder is not a directory")
+        if created:
+            # The gateway may run as a different uid than the shell worker.
+            os.chmod(configured, 0o777)
+        scratch = configured.resolve(strict=True)
+        local = self.local_root.resolve(strict=True)
+        if scratch == local or scratch.is_relative_to(local) or local.is_relative_to(scratch):
+            raise ValueError("Scratch folder must sit beside the projects directory")
+        return scratch
+
+    def scratch_mount(self, root: Path) -> Path:
+        scratch = root.resolve(strict=True)
+        if scratch != root or not scratch.is_dir():
+            raise ValueError("Scratch path changed")
+        if scratch != self.scratch_root().resolve(strict=True):
+            raise ValueError("Scratch folder is not the configured scratch folder")
+        local = self.local_root.resolve(strict=True)
+        if scratch == local or scratch.is_relative_to(local) or local.is_relative_to(scratch):
+            raise ValueError("Scratch folder must sit beside the projects directory")
+        path = self.scratch_host_path()
+        if path == Path("/") or any(c in str(path) for c in ',"\r\n'):
+            raise ValueError("Scratch folder is not mapped to the Docker host")
+        return path
 
     def project_mount(self, root: Path) -> Path:
         project = root.resolve(strict=True)
@@ -100,7 +161,10 @@ class ProjectTerminalRuntime:
         return [str(self.docker), "--host", f"unix://{_DAEMON}", *args]
 
     def create_argv(self, name: str, root: Path) -> list[str]:
-        source = self.project_mount(root)
+        if root.resolve(strict=False) == self.scratch_root().resolve(strict=False):
+            source = self.scratch_mount(root)
+        else:
+            source = self.project_mount(root)
         return self._argv(
             "create", "--name", name, "--label", f"{_LABEL}=1", "--rm", "--pull=never", "-it",
             "--network=none", "--cap-drop=ALL", "--security-opt=no-new-privileges",
