@@ -51,6 +51,23 @@ def test_terminal_ticket_is_same_origin_single_use_and_webui_bound(terminal):
     assert manager.authorize(endpoint, _request(), query, {owner}) == 403
 
 
+def test_terminal_availability_checks_scope_without_issuing_a_ticket(terminal):
+    manager, workspaces, protected = terminal
+    owner = _connection()
+    runtime = manager.runtime
+    assert manager.available(owner, KEY, WS_URL)
+    runtime.project_mount.assert_called_once()
+    assert not manager._tickets
+
+    assert not manager.available(_connection("https://other.test"), KEY, WS_URL)
+    workspaces.existing_scope_for_session_key.return_value = SimpleNamespace(project_path=protected)
+    assert not manager.available(owner, KEY, WS_URL)
+    workspaces.existing_scope_for_session_key.return_value = None
+    assert not manager.available(owner, KEY, WS_URL)
+    runtime.project_mount.assert_called_once()
+    runtime.serve.assert_not_awaited()
+
+
 def test_terminal_does_not_mount_gateway_state_or_unknown_sessions(terminal):
     manager, workspaces, protected = terminal
     owner = _connection()

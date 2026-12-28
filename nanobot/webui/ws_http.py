@@ -505,13 +505,18 @@ class GatewayHTTPHandler:
         params = MutationParams(payload)
         try:
             with self.bus.admission.activity():
-                if action == "project.terminal.open":
+                if action in {"project.terminal.status", "project.terminal.open"}:
                     session_key = payload.get("session_key")
                     if not isinstance(session_key, str) or not _is_websocket_channel_session_key(session_key):
                         return MutationResult.failure(400, "invalid session key")
                     if self._is_private_session(session_key):
                         return MutationResult.failure(404, "session not found")
-                    return self.project_terminal.issue(connection, session_key, self._bootstrap_ws_url(headers))
+                    ws_url = self._bootstrap_ws_url(headers)
+                    if action == "project.terminal.status":
+                        return MutationResult.success({
+                            "available": self.project_terminal.available(connection, session_key, ws_url),
+                        })
+                    return self.project_terminal.issue(connection, session_key, ws_url)
                 if action.startswith("settings."):
                     return await self.settings_routes.dispatch_mutation(connection, headers, action, params)
                 if (direct := self._DIRECT_MUTATIONS.get(action)) is not None:

@@ -72,6 +72,17 @@ class ProjectTerminal:
         self.runtime.project_mount(project)
         return project
 
+    def available(self, connection: ServerConnection, session_key: str, ws_url: str) -> bool:
+        """Check session eligibility without issuing a ticket or starting a shell."""
+        request = connection.request
+        if self.runtime is None or request is None or _origin(request, ws_url) is None:
+            return False
+        try:
+            self._project(session_key)
+        except (OSError, RuntimeError, ValueError):
+            return False
+        return True
+
     def issue(
         self, connection: ServerConnection, session_key: str, ws_url: str,
     ) -> MutationResult:

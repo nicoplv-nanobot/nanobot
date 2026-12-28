@@ -1,7 +1,7 @@
 import {
   scenario, connectSpy, createChatSpy, deleteChatSpy, setSidebarStateSpy, sendMessageSpy,
   statusHandlers, clickDeleteAction, getTopBar, getDrawerButton, findDrawerButton,
-  mockFetchRoutes, resetAppScenario,
+  mockFetchRoutes, requestMutationSpy, resetAppScenario,
 } from "./app-layout-fixture";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -9,9 +9,35 @@ import { describe, expect, it, vi } from "vitest";
 import { TOAST_ACTION_MS } from "@/components/ui/toast";
 import type { SidebarStatePayload } from "@/lib/types";
 import App from "@/App";
+import { fetchBootstrap } from "@/lib/bootstrap";
 import { openOverview } from "./open-overview";
 
 describe("App layout", () => {
+  it.each([false, true])("offers the project terminal only when the gateway marks the chat eligible (%s)", async (available) => {
+    vi.mocked(fetchBootstrap).mockResolvedValue({
+      token: "tok", api_token: "api-tok", ws_path: "/", runtime_capabilities: { project_terminal: true },
+    });
+    scenario.mockClientStatus = "open";
+    scenario.mockSessions = [{
+      key: "websocket:alpha", chatId: "alpha", channel: "websocket",
+      createdAt: null, updatedAt: null, title: "Alpha", preview: "",
+      workspaceScope: { project_path: available ? "/projects/alpha" : "/default-workspace", access_mode: "restricted" },
+    }];
+    const user = userEvent.setup();
+    requestMutationSpy.mockImplementation(async (action) => action === "project.terminal.status" ? { available } : {});
+    window.history.replaceState(null, "", "/#/chat/websocket%3Aalpha");
+    render(<App />);
+
+    await user.click(await screen.findByRole("button", { name: "Add pane" }));
+    const menu = await screen.findByRole("menu");
+    if (available) {
+      expect(await within(menu).findByRole("menuitem", { name: "Terminal", exact: true })).toBeVisible();
+    } else {
+      expect(within(menu).queryByRole("menuitem", { name: "Terminal", exact: true })).not.toBeInTheDocument();
+    }
+    expect(requestMutationSpy).toHaveBeenCalledWith("project.terminal.status", { session_key: "websocket:alpha" });
+    expect(requestMutationSpy.mock.calls.some(([action]) => action === "project.terminal.open")).toBe(false);
+  });
   it("manages workbench panes, mobile single-pane mode, view transitions, and group persistence", async () => {
     {
       scenario.mockSessions = [

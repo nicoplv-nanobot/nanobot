@@ -1,6 +1,6 @@
 # WebUI project terminal
 
-In a project conversation, choose **+ Add pane → Terminal**. It uses the existing WebUI login. On desktop it sits beside the other panes; on a narrow screen, use the pane switcher. Closing the pane, leaving its workbench, or disconnecting from the WebUI ends the shell. The terminal does not resume a shell after reload, share its input/output with the agent, or forward to a different instance.
+In a conversation assigned to an eligible project folder, choose **+ Add pane → Terminal**. If the option is missing, use the project picker to select a folder directly under the gateway’s configured projects directory and open a conversation there. The default chat workspace is not eligible. The terminal uses the existing WebUI login. On desktop it sits beside the other panes; on a narrow screen, use the pane switcher. Closing the pane, leaving its workbench, or disconnecting from the WebUI ends the shell. The terminal does not resume a shell after reload, share its input/output with the agent, or forward to a different instance.
 
 ## Enabling it on a development gateway
 

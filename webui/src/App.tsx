@@ -32,6 +32,7 @@ import {
 import { AutomationDeletionProvider } from "@/components/AutomationDeletion";
 import { useLocalGateway } from "@/hooks/useLocalGateway";
 import { useOptimisticArchive } from "@/hooks/useOptimisticArchive";
+import { useProjectTerminalAvailability } from "@/hooks/useProjectTerminalAvailability";
 import { useActiveDialogues, useDialogueFeed, type TemporaryDialogue } from "@/hooks/use-active-dialogues";
 import { useSessionAutomationCounts } from "@/hooks/useSessionAutomationCounts";
 import { useReconnectRuns } from "@/hooks/useReconnectRuns";
@@ -458,6 +459,9 @@ function Shell({
     });
   }, [sessionsByKey, temporarySessions, visibleSessionKeys]);
   const sessionWorkspaceScope = (activeChatId ? workspaceOverrides[activeChatId] : null) ?? activePaneSession?.workspaceScope;
+  const terminalSessionKey = projectTerminalEnabled && chatVisible && activeTabKey && !temporaryChatActive
+    && activeSession?.kind !== "channel" ? activeSession?.key ?? null : null;
+  const canOpenTerminal = useProjectTerminalAvailability(client, terminalSessionKey, sessionWorkspaceScope?.project_path);
   const activeWorkspaceScope = useMemo<WorkspaceScopePayload | null>(() => {
     if (temporaryChatRequested) {
       return workspaces?.default_scope
@@ -1141,9 +1145,9 @@ function Shell({
   const onOpenTerminal = () => {
     if (!activeTabKey || !focusedPaneKey) return;
     if (liveTerminal) { onActivateWorkbenchPane(PROJECT_TERMINAL_KEY); return; }
-    if (!activeSession || temporaryChatActive || activeSession.kind === "channel") return;
+    if (!canOpenTerminal || !terminalSessionKey) return;
     setMaximizedPane(null);
-    setTerminal({ tab: activeTabKey, session: activeSession.key, focusFrom: focusedPaneKey });
+    setTerminal({ tab: activeTabKey, session: terminalSessionKey, focusFrom: focusedPaneKey });
   };
 
   const onMaximizePane = useCallback((key: string) => {
@@ -1540,8 +1544,7 @@ function Shell({
                         : undefined}
                       onActivatePane={onActivateWorkbenchPane}
                       onOpenFiles={paneChromeEnabled ? onOpenFilesPane : undefined}
-                      onOpenTerminal={paneChromeEnabled && projectTerminalEnabled && localActive && !temporaryChatActive
-                        && (liveTerminal || (activeSession && activeSession.kind !== "channel")) ? onOpenTerminal : undefined}
+                      onOpenTerminal={paneChromeEnabled && (liveTerminal || canOpenTerminal) ? onOpenTerminal : undefined}
                       minimizedPaneKeys={activeTabState?.minimizedPaneKeys}
                       maximizedPaneKey={maximizedPane?.tab === activeTabKey ? maximizedPane?.key : undefined}
                       onRestorePane={onActivateWorkbenchPane}
