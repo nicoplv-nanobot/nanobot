@@ -2707,7 +2707,6 @@
     "paneLimit": "Máximo de {{count}} painéis",
     "openFilesInNewTab": "Abrir em uma nova aba do espaço de trabalho",
     "newConversation": "Nova conversa",
-    "openAnotherFilesPane": "Abrir outro painel de arquivos",
     "paneSwitcher": "Alternar painel",
     "minimizedPanes": "Painéis minimizados",
     "restorePaneNamed": "Restaurar painel {{title}}",

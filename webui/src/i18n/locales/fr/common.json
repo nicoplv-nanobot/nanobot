@@ -2707,7 +2707,6 @@
     "paneLimit": "{{count}} volets maximum",
     "openFilesInNewTab": "Ouvrir dans un nouvel onglet de l’espace de travail",
     "newConversation": "Nouvelle discussion",
-    "openAnotherFilesPane": "Ouvrir un autre volet Fichiers",
     "paneSwitcher": "Changer de volet",
     "minimizedPanes": "Volets réduits",
     "restorePaneNamed": "Restaurer le volet {{title}}",

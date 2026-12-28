@@ -2727,7 +2727,6 @@
     "paneLimit": "Не более {{count}} панелей",
     "openFilesInNewTab": "Открыть в новой вкладке рабочей области",
     "newConversation": "Новый чат",
-    "openAnotherFilesPane": "Открыть ещё одну панель файлов",
     "paneSwitcher": "Переключить панель",
     "minimizedPanes": "Свёрнутые панели",
     "restorePaneNamed": "Восстановить панель {{title}}",

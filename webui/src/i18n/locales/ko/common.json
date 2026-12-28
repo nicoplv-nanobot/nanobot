@@ -2707,7 +2707,6 @@
     "paneLimit": "최대 {{count}}개 창",
     "openFilesInNewTab": "작업공간의 새 탭에서 열기",
     "newConversation": "새 채팅",
-    "openAnotherFilesPane": "파일 창 하나 더 열기",
     "paneSwitcher": "창 전환",
     "minimizedPanes": "최소화된 창",
     "restorePaneNamed": "{{title}} 창 복원",

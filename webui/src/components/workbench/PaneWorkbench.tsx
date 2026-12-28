@@ -100,7 +100,7 @@ interface PaneWorkbenchProps {
   /** Toggle between a maximized pane and the tiled layout. */
   onMaximizePane?: (key: string) => void;
   onAddPane: () => void;
-  onOpenFiles?: (another: boolean) => void;
+  onOpenFiles?: () => void;
   onOpenTerminal?: () => void;
   onAttachPane?: (key: string) => void;
   onDetachPane?: (key: string) => void;
@@ -810,24 +810,13 @@ export function PaneWorkbench({
               <span>{t("workbench.newConversation", { defaultValue: "New conversation" })}</span>
             </DropdownMenuItem>
             {onOpenFiles ? (
-              <>
-                <DropdownMenuItem onSelect={() => {
-                  captureLayout();
-                  onOpenFiles(false);
-                }}>
-                  <FolderOpen className="h-3.5 w-3.5 shrink-0" aria-hidden />
-                  <span>{t("previewTabs.files", { defaultValue: "Files" })}</span>
-                </DropdownMenuItem>
-                {filesPresent ? (
-                  <DropdownMenuItem disabled={addPaneDisabled} onSelect={() => {
-                    captureLayout();
-                    onOpenFiles(true);
-                  }}>
-                    <FolderOpen className="h-3.5 w-3.5 shrink-0" aria-hidden />
-                    <span>{t("workbench.openAnotherFilesPane", { defaultValue: "Open another Files pane" })}</span>
-                  </DropdownMenuItem>
-                ) : null}
-              </>
+              <DropdownMenuItem onSelect={() => {
+                captureLayout();
+                onOpenFiles();
+              }}>
+                <FolderOpen className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                <span>{t("previewTabs.files", { defaultValue: "Files" })}</span>
+              </DropdownMenuItem>
             ) : null}
             {onOpenTerminal ? (
               <DropdownMenuItem disabled={addPaneDisabled && !terminalPresent} onSelect={() => {

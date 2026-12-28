@@ -2707,7 +2707,6 @@
     "paneLimit": "Maximum {{count}} panes",
     "openFilesInNewTab": "Open in new workspace tab",
     "newConversation": "New conversation",
-    "openAnotherFilesPane": "Open another Files pane",
     "paneSwitcher": "Switch pane",
     "minimizedPanes": "Minimized panes",
     "restorePaneNamed": "Restore {{title}} pane",

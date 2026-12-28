@@ -2707,7 +2707,6 @@
     "paneLimit": "最多 {{count}} 個窗格",
     "openFilesInNewTab": "在工作區的新分頁中開啟",
     "newConversation": "新增對話",
-    "openAnotherFilesPane": "再開啟一個檔案窗格",
     "paneSwitcher": "切換窗格",
     "minimizedPanes": "已最小化的窗格",
     "restorePaneNamed": "還原 {{title}} 窗格",

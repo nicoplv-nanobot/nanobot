@@ -2707,7 +2707,6 @@
     "paneLimit": "最大 {{count}} ペイン",
     "openFilesInNewTab": "ワークスペースの新しいタブで開く",
     "newConversation": "新しいチャット",
-    "openAnotherFilesPane": "ファイルペインをもう一つ開く",
     "paneSwitcher": "ペインを切り替える",
     "minimizedPanes": "最小化したペイン",
     "restorePaneNamed": "{{title}} ペインを元に戻す",

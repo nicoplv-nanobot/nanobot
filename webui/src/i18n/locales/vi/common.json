@@ -2707,7 +2707,6 @@
     "paneLimit": "Tối đa {{count}} khung",
     "openFilesInNewTab": "Mở trong thẻ mới của không gian làm việc",
     "newConversation": "Cuộc trò chuyện mới",
-    "openAnotherFilesPane": "Mở thêm khung tệp",
     "paneSwitcher": "Chuyển khung",
     "minimizedPanes": "Các khung đã thu nhỏ",
     "restorePaneNamed": "Khôi phục khung {{title}}",

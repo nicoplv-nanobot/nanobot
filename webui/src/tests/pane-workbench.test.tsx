@@ -392,7 +392,7 @@ describe("PaneWorkbench", () => {
     expect(within(grid).getByRole("region", { name: "Gamma" })).toBeVisible();
   });
 
-  it("adds conversations and can reopen or add another Files pane, without exceeding the pane limit", async () => {
+  it("adds conversations and reopens the single Files pane, without exceeding the pane limit", async () => {
     const user = userEvent.setup();
     const onAddPane = vi.fn();
     const onOpenFiles = vi.fn();
@@ -417,19 +417,21 @@ describe("PaneWorkbench", () => {
     expect(onAddPane).toHaveBeenCalledOnce();
     await openAdd();
     await user.click(screen.getByRole("menuitem", { name: "Files" }));
-    expect(onOpenFiles).toHaveBeenLastCalledWith(false);
+    expect(onOpenFiles).toHaveBeenCalledOnce();
+    expect(onOpenFiles).toHaveBeenLastCalledWith();
 
     rerender(<PaneWorkbench {...props} panes={[alpha, file]} activePaneKey="files" />);
     await openAdd();
-    await user.click(screen.getByRole("menuitem", { name: "Open another Files pane" }));
-    expect(onOpenFiles).toHaveBeenLastCalledWith(true);
+    expect(screen.queryByRole("menuitem", { name: "Open another Files pane" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("menuitem", { name: "Files" }));
+    expect(onOpenFiles).toHaveBeenCalledTimes(2);
     rerender(<PaneWorkbench {...props} panes={[alpha, file]} activePaneKey="files" addPaneDisabled addPaneDisabledLabel="Maximum panes" />);
     await openAdd();
     expect(screen.getByRole("menuitem", { name: "New conversation" })).toHaveAttribute("aria-disabled", "true");
-    expect(screen.getByRole("menuitem", { name: "Open another Files pane" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.queryByRole("menuitem", { name: "Open another Files pane" })).not.toBeInTheDocument();
     expect(screen.getByText("Maximum panes")).toBeVisible();
     await user.click(screen.getByRole("menuitem", { name: "Files" }));
-    expect(onOpenFiles.mock.calls).toEqual([[false], [true], [false]]);
+    expect(onOpenFiles).toHaveBeenCalledTimes(3);
   });
 
   it("restores previously minimized panes and keeps desktop contents mounted through maximize until close", async () => {

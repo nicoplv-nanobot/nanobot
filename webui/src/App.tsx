@@ -1167,12 +1167,11 @@ function Shell({
     });
   };
 
-  const onOpenFilesPane = (another: boolean) => {
+  const onOpenFilesPane = () => {
     const existing = activeTabState?.paneKeys.find(isFilesPane);
-    if (existing && !another) { onActivateWorkbenchPane(existing); return; }
-    const source = activeSession ? fileSources.get(activeSession.key)
-      : existing ? sourcesForFilesPane(existing)[0] : undefined;
-    if (source) openWorkspaceFile(source, undefined, another, another ? existing : undefined);
+    if (existing) { onActivateWorkbenchPane(existing); return; }
+    const source = activeSession ? fileSources.get(activeSession.key) : undefined;
+    if (source) openWorkspaceFile(source);
   };
 
   const onOpenSubagentChat = useCallback(async (

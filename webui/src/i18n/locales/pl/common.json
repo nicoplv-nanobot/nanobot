@@ -2727,7 +2727,6 @@
     "paneLimit": "Maksymalna liczba paneli: {{count}}",
     "openFilesInNewTab": "Otwórz w nowej karcie obszaru roboczego",
     "newConversation": "Nowa rozmowa",
-    "openAnotherFilesPane": "Otwórz kolejny panel plików",
     "paneSwitcher": "Przełącz panel",
     "minimizedPanes": "Zminimalizowane panele",
     "restorePaneNamed": "Przywróć panel {{title}}",

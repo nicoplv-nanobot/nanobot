@@ -2707,7 +2707,6 @@
     "paneLimit": "Högst {{count}} paneler",
     "openFilesInNewTab": "Öppna i en ny flik på arbetsytan",
     "newConversation": "Ny chatt",
-    "openAnotherFilesPane": "Öppna ytterligare en filpanel",
     "paneSwitcher": "Byt panel",
     "minimizedPanes": "Minimerade paneler",
     "restorePaneNamed": "Återställ panelen {{title}}",
