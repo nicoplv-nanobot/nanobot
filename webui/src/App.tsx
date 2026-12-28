@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { LoadingRing } from "@/components/ui/loading-ring";
 import { useTranslation } from "react-i18next";
 import { ChannelPairingProvider } from "@/components/pairing/ChannelPairing";
@@ -79,6 +79,8 @@ import {
 
 const SESSION_UPDATES_STORAGE_KEY = "nanobot-webui.sidebar.session-updates.v1";
 const isFilesPane = isWorkbenchFilesPaneKey;
+const PROJECT_TERMINAL_KEY = "terminal:project";
+const ProjectTerminalPane = lazy(() => import("@/components/workbench/ProjectTerminalPane"));
 const newFilesPaneKey = () => `files:${Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, "0")).join("")}`;
 const FilesPane = lazyWithPreload(() => import("@/components/workbench/FilesPane").then(({ FilesPane: component }) => ({ default: component })));
 
@@ -194,6 +196,7 @@ export default function App() {
       <QueuedGuidanceContext.Provider value={state.queue}>
         <BackgroundProvider><RemoteInstances><ToastProvider><AutomationDeletionProvider><Shell
           runtimeSurface={state.runtimeSurface}
+          projectTerminalEnabled={state.projectTerminal}
           draftStore={state.draftStore}
           onModelNameChange={changeModelName}
           onLogout={logout}
@@ -207,12 +210,14 @@ export default function App() {
 function Shell({
   draftStore,
   runtimeSurface,
+  projectTerminalEnabled,
   onModelNameChange,
   onLogout,
   onNativeEngineRestart,
 }: {
   draftStore: ComposerDraftStore;
   runtimeSurface: RuntimeSurface;
+  projectTerminalEnabled: boolean;
   onModelNameChange: (modelName: string | null) => void;
   onLogout: () => void;
   onNativeEngineRestart: () => Promise<string>;
@@ -394,7 +399,19 @@ function Shell({
     return workbenchTabForPane(workbenchState, focusedPaneKey);
   }, [focusedPaneKey, activeSession?.kind, temporaryFiles, temporarySessions, workbenchState]);
   const activeTabKey = activeTabMatch?.tabKey ?? null;
-  const activeTabState: import("@/lib/types").WorkbenchTabState | null = activeTabMatch?.tab ?? null;
+  const [terminal, setTerminal] = useState<{ tab: string; session: string; focusFrom: string | null } | null>(null);
+  const baseTab = activeTabMatch?.tab;
+  useEffect(() => () => {
+    setTerminal(current => current?.tab === activeTabKey ? null : current);
+  }, [activeTabKey]);
+  const liveTerminal = projectTerminalEnabled && localActive && terminal && terminal.tab === activeTabKey
+    && topicSessions.some(session => session.key === terminal.session) ? terminal : null;
+  // Terminal panes never enter the synchronized/persisted workbench state.
+  const activeTabState = useMemo(() => baseTab && liveTerminal ? {
+    ...baseTab,
+    paneKeys: [...baseTab.paneKeys, PROJECT_TERMINAL_KEY],
+    layoutPaneKeys: [...baseTab.layoutPaneKeys, PROJECT_TERMINAL_KEY],
+  } : baseTab ?? null, [baseTab, liveTerminal]);
   const activePaneSession = activeSession;
   useEffect(() => {
     if (!activeTabKey || !focusedPaneKey || !activeTabState?.paneKeys.includes(focusedPaneKey)) return;
@@ -998,6 +1015,11 @@ function Shell({
   ]);
 
   const onDetachActiveWorkbenchPane = useCallback((paneKey: string) => {
+    if (paneKey === PROJECT_TERMINAL_KEY) {
+      setTerminal(null);
+      setMaximizedPane(current => current?.key === paneKey ? null : current);
+      return;
+    }
     if (!activeTabKey || !activeTabState || !activeTabState.paneKeys.includes(paneKey)) return;
     if (activeTabKey.startsWith("temp:") && !isFilesPane(paneKey)) return;
     const remaining = activeTabState.paneKeys.filter(key => key !== paneKey && (isFilesPane(key) || sessionsByKey.has(key) || temporarySessions[key]));
@@ -1101,18 +1123,34 @@ function Shell({
   } = useVisiblePanes({
     activeKey: focusedPaneKey, workbenchState, nativeSessionKeys, temporaryChatActive, activeSession, temporarySessions,
     activeTabState, openingPaneKey, sessionsByKey, titleForSession, headerTitle, filesTitle, isFilesPane,
+    terminalPane: liveTerminal ? { key: PROJECT_TERMINAL_KEY, title: t("workbench.terminal") } : undefined,
+    terminalFocused: !!liveTerminal && !!focusedPaneKey && liveTerminal.focusFrom === focusedPaneKey,
   });
 
   const onActivateWorkbenchPane = useCallback((paneKey: string) => {
+    if (paneKey === PROJECT_TERMINAL_KEY) {
+      setTerminal(current => current && current.focusFrom !== focusedPaneKey ? { ...current, focusFrom: focusedPaneKey } : current);
+      setMaximizedPane(current => current?.key !== paneKey ? null : current);
+      return;
+    }
+    setTerminal(current => current?.focusFrom ? { ...current, focusFrom: null } : current);
     if (activeTabKey && isFilesPane(paneKey)) preferredFilesPane.current.set(activeTabKey, paneKey);
     focusWorkbenchPane(paneKey);
-  }, [activeTabKey, focusWorkbenchPane]);
+  }, [activeTabKey, focusWorkbenchPane, focusedPaneKey]);
+
+  const onOpenTerminal = () => {
+    if (!activeTabKey || !focusedPaneKey) return;
+    if (liveTerminal) { onActivateWorkbenchPane(PROJECT_TERMINAL_KEY); return; }
+    if (!activeSession || temporaryChatActive || activeSession.kind === "channel") return;
+    setMaximizedPane(null);
+    setTerminal({ tab: activeTabKey, session: activeSession.key, focusFrom: focusedPaneKey });
+  };
 
   const onMaximizePane = useCallback((key: string) => {
     if (!activeTabKey) return;
-    focusWorkbenchPane(key);
+    onActivateWorkbenchPane(key);
     setMaximizedPane(current => current?.tab === activeTabKey && current.key === key ? null : { tab: activeTabKey, key });
-  }, [activeTabKey, focusWorkbenchPane]);
+  }, [activeTabKey, onActivateWorkbenchPane]);
 
   const sourcesForFilesPane = (key: string) => {
     const temporarySource = temporaryFiles[key];
@@ -1502,6 +1540,8 @@ function Shell({
                         : undefined}
                       onActivatePane={onActivateWorkbenchPane}
                       onOpenFiles={paneChromeEnabled ? onOpenFilesPane : undefined}
+                      onOpenTerminal={paneChromeEnabled && projectTerminalEnabled && localActive && !temporaryChatActive
+                        && (liveTerminal || (activeSession && activeSession.kind !== "channel")) ? onOpenTerminal : undefined}
                       minimizedPaneKeys={activeTabState?.minimizedPaneKeys}
                       maximizedPaneKey={maximizedPane?.tab === activeTabKey ? maximizedPane?.key : undefined}
                       onRestorePane={onActivateWorkbenchPane}
@@ -1528,6 +1568,11 @@ function Shell({
                         ));
                       }}
                       renderPane={(pane, context) => {
+                        if (pane.kind === "terminal" && liveTerminal) {
+                          return <Suspense fallback={<StartupShell embedded surface="chat" />}>
+                            <ProjectTerminalPane sessionKey={liveTerminal.session} active={context.active} />
+                          </Suspense>;
+                        }
                         if (isFilesPane(pane.key) && paneChromeEnabled) {
                           return <FilesPane paneKey={pane.key} store={filePreviewStore} sources={sourcesForFilesPane(pane.key)}
                             active={context.active}

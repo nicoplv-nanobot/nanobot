@@ -2699,6 +2699,8 @@
     "copied": "הועתק"
   },
   "workbench": {
+    "terminal": "מסוף",
+    "terminalError": "לא ניתן להתחבר למסוף. יש לוודא שלפרויקט יש גישה למסוף.",
     "paneCount_one": "חלוניות: {{count}}",
     "paneCount_two": "{{count}} חלוניות",
     "paneCount_other": "{{count}} חלוניות",

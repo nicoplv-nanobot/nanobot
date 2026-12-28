@@ -9,6 +9,7 @@ import {
   PanelsTopLeft,
   Plus,
   Rows2,
+  Terminal,
   X,
   type IconComponent,
 } from "@/icons";
@@ -57,7 +58,7 @@ export interface WorkbenchPane {
   key: string;
   reactKey?: string;
   title: string;
-  kind?: "conversation" | "files";
+  kind?: "conversation" | "files" | "terminal";
   handle?: SessionHandle | null;
 }
 
@@ -100,6 +101,7 @@ interface PaneWorkbenchProps {
   onMaximizePane?: (key: string) => void;
   onAddPane: () => void;
   onOpenFiles?: (another: boolean) => void;
+  onOpenTerminal?: () => void;
   onAttachPane?: (key: string) => void;
   onDetachPane?: (key: string) => void;
   onLayoutChange: (layout: WorkbenchLayout) => void;
@@ -282,6 +284,7 @@ export function PaneWorkbench({
   onMaximizePane,
   onAddPane,
   onOpenFiles,
+  onOpenTerminal,
   onAttachPane,
   onDetachPane,
   onLayoutChange,
@@ -662,7 +665,8 @@ export function PaneWorkbench({
   const filesPresent = orderedPanes.some((pane) => pane.kind === "files");
   const restorePanes = orderedPanes.filter((pane) => minimized.has(pane.key));
   const attachTopics = onAttachPane ? attachableTopics ?? [] : [];
-  const addMenuDisabled = addPaneDisabled && !(onOpenFiles && filesPresent);
+  const terminalPresent = orderedPanes.some((pane) => pane.kind === "terminal");
+  const addMenuDisabled = addPaneDisabled && !(onOpenFiles && filesPresent) && !(onOpenTerminal && terminalPresent);
   const menuClassName = "zen-no-scrollbar max-h-[min(var(--radix-dropdown-menu-content-available-height),22rem)] w-64";
   const headerActions = chrome ? (
     <div data-workbench-pane-action className="host-no-drag order-last flex min-w-0 items-center gap-0.5">
@@ -690,7 +694,7 @@ export function PaneWorkbench({
               }}
             >
               {orderedPanes.map((pane) => {
-                const Icon = pane.kind === "files" ? FolderOpen : MessageSquare;
+                const Icon = pane.kind === "files" ? FolderOpen : pane.kind === "terminal" ? Terminal : MessageSquare;
                 return (
                   <DropdownMenuRadioItem key={pane.key} value={pane.key} className="gap-2">
                     <Icon aria-hidden />
@@ -825,6 +829,15 @@ export function PaneWorkbench({
                 ) : null}
               </>
             ) : null}
+            {onOpenTerminal ? (
+              <DropdownMenuItem disabled={addPaneDisabled && !terminalPresent} onSelect={() => {
+                captureLayout();
+                onOpenTerminal();
+              }}>
+                <Terminal className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                <span>{t("workbench.terminal")}</span>
+              </DropdownMenuItem>
+            ) : null}
             {addPaneDisabled && addPaneDisabledLabel ? (
               <DropdownMenuLabel>{addPaneDisabledLabel}</DropdownMenuLabel>
             ) : null}
@@ -957,7 +970,7 @@ export function PaneWorkbench({
           >
             {/* On desktop keep shelved panes mounted in their keyed positions to preserve local state.
                 Compact grids still have only one pane, using the existing draft store on switches. */}
-            {(compact ? displayedPanes : orderedPanes).map((pane) => {
+            {(compact ? orderedPanes.filter(pane => pane.kind === "terminal" || displayedPaneIndexes.has(pane.key)) : orderedPanes).map((pane) => {
               const index = displayedPaneIndexes.get(pane.key);
               const visible = index !== undefined;
               const active = pane.key === activePane?.key;

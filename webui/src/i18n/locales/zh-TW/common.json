@@ -2690,6 +2690,8 @@
     "copied": "已複製"
   },
   "workbench": {
+    "terminal": "終端機",
+    "terminalError": "無法連線。請確認專案已啟用終端機存取。",
     "paneCount_one": "{{count}} 個窗格",
     "paneCount_other": "{{count}} 個窗格",
     "splitNamed": "分割畫面：{{title}}",

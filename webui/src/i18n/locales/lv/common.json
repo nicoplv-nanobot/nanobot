@@ -2699,6 +2699,8 @@
     "copied": "Nokopēts"
   },
   "workbench": {
+    "terminal": "Terminālis",
+    "terminalError": "Neizdevās izveidot savienojumu. Pārbaudiet, vai projektam ir piekļuve terminālim.",
     "paneCount_zero": "{{count}} rūšu",
     "paneCount_one": "{{count}} rūts",
     "paneCount_other": "{{count}} rūtis",

@@ -41,4 +41,5 @@ export interface RuntimeCapabilities {
   can_restart_engine: boolean;
   can_open_logs: boolean;
   can_export_diagnostics: boolean;
+  project_terminal?: boolean;
 }

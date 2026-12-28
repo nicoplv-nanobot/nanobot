@@ -2708,6 +2708,8 @@
     "copied": "Скопировано"
   },
   "workbench": {
+    "terminal": "Терминал",
+    "terminalError": "Не удалось подключиться к терминалу. Проверьте, разрешён ли доступ к терминалу для этого проекта.",
     "paneCount_one": "{{count}} панель",
     "paneCount_few": "{{count}} панели",
     "paneCount_many": "{{count}} панелей",

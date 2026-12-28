@@ -2690,6 +2690,8 @@
     "copied": "Copié"
   },
   "workbench": {
+    "terminal": "Terminal",
+    "terminalError": "Connexion au terminal impossible. Vérifiez que le terminal est autorisé pour ce projet.",
     "paneCount_one": "{{count}} volet",
     "paneCount_other": "{{count}} volets",
     "splitNamed": "Vue fractionnée : {{title}}",

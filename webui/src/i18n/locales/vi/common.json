@@ -2690,6 +2690,8 @@
     "copied": "Đã sao chép"
   },
   "workbench": {
+    "terminal": "Thiết bị đầu cuối",
+    "terminalError": "Không thể kết nối. Hãy kiểm tra xem dự án có quyền truy cập thiết bị đầu cuối không.",
     "paneCount_one": "{{count}} khung",
     "paneCount_other": "{{count}} khung",
     "splitNamed": "Chia khung: {{title}}",

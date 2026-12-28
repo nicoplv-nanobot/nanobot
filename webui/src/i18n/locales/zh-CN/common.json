@@ -2690,6 +2690,8 @@
     "copied": "已复制"
   },
   "workbench": {
+    "terminal": "终端",
+    "terminalError": "无法连接终端。请确认项目已启用终端访问。",
     "paneCount_one": "{{count}} 个窗格",
     "paneCount_other": "{{count}} 个窗格",
     "splitNamed": "分屏：{{title}}",

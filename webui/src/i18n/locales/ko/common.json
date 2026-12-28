@@ -2690,6 +2690,8 @@
     "copied": "복사됨"
   },
   "workbench": {
+    "terminal": "터미널",
+    "terminalError": "터미널에 연결할 수 없습니다. 이 프로젝트에서 터미널 접근이 허용되어 있는지 확인하세요.",
     "paneCount_one": "창 {{count}}개",
     "paneCount_other": "창 {{count}}개",
     "splitNamed": "분할 보기: {{title}}",

@@ -16,6 +16,7 @@ from nanobot.webui.http_utils import (
     parse_request_path,
     query_first,
 )
+from nanobot.webui.project_terminal import TERMINAL_SOCKET_PATH
 from nanobot.webui.ws_http import GatewayHTTPHandler
 
 if TYPE_CHECKING:
@@ -59,6 +60,8 @@ class WebUIGatewayEndpoint:
             return connection.respond(HTTPStatus.SERVICE_UNAVAILABLE, "Gateway update is being verified. Retry shortly.\n")
         got, query = parse_request_path(request.path)
         expected_ws = normalize_config_path(self._config.path)
+        if got == TERMINAL_SOCKET_PATH and is_websocket_upgrade(request):
+            return self._http.project_terminal.authorize(connection, request, query, self.webui_connections)
         if got == expected_ws and is_websocket_upgrade(request):
             terminal_version = query_first(query, "terminal_protocol")
             if terminal_version is not None and (

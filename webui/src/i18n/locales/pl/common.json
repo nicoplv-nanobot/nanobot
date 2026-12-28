@@ -2708,6 +2708,8 @@
     "copied": "Skopiowano"
   },
   "workbench": {
+    "terminal": "Terminal",
+    "terminalError": "Nie można połączyć się z terminalem. Sprawdź, czy projekt ma dostęp do terminala.",
     "paneCount_one": "{{count}} panel",
     "paneCount_few": "{{count}} panele",
     "paneCount_many": "{{count}} paneli",

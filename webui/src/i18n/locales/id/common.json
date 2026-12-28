@@ -2690,6 +2690,8 @@
     "copied": "Tersalin"
   },
   "workbench": {
+    "terminal": "Terminal",
+    "terminalError": "Tidak dapat terhubung ke terminal. Pastikan akses terminal diaktifkan untuk proyek ini.",
     "paneCount_one": "{{count}} panel",
     "paneCount_other": "{{count}} panel",
     "splitNamed": "Tampilan terbagi: {{title}}",

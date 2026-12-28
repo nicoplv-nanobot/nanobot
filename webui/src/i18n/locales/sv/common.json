@@ -2690,6 +2690,8 @@
     "copied": "Kopierat"
   },
   "workbench": {
+    "terminal": "Terminal",
+    "terminalError": "Det gick inte att ansluta till terminalen. Kontrollera att projektet har tillgång till terminalen.",
     "paneCount_one": "{{count}} panel",
     "paneCount_other": "{{count}} paneler",
     "splitNamed": "Delad vy: {{title}}",

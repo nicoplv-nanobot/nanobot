@@ -30,6 +30,7 @@ type ReadyGateway = {
   ingressLimits: BootstrapResponse["limits"] | null;
   runtimeSurface: RuntimeSurface;
   webuiCapabilities: string[];
+  projectTerminal: boolean;
 };
 
 type GatewayState = ReadyGateway | { status: "loading" } | { status: "auth"; reason?: "expired" }
@@ -46,6 +47,7 @@ function bootstrapCredentials(boot: BootstrapResponse, fallbackSurface: RuntimeS
     runtimeSurface: isNativeRuntime(boot.runtime_surface) ? "native"
       : boot.runtime_surface ? toRuntimeSurface(boot.runtime_surface) : fallbackSurface,
     webuiCapabilities: Array.isArray(capabilities) ? capabilities.filter((entry) => typeof entry === "string") : [],
+    projectTerminal: boot.runtime_capabilities?.project_terminal === true,
   };
 }
 

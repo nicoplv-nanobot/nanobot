@@ -1,0 +1,20 @@
+# WebUI project terminal
+
+In a project conversation, choose **+ Add pane → Terminal**. It uses the existing WebUI login. On desktop it sits beside the other panes; on a narrow screen, use the pane switcher. Closing the pane, leaving its workbench, or disconnecting from the WebUI ends the shell. The terminal does not resume a shell after reload, share its input/output with the agent, or forward to a different instance.
+
+## Enabling it on a development gateway
+
+The terminal is off by default. It requires a Linux gateway with an already authorized local Docker daemon and a trusted Docker CLI (27 or later). Do not grant the gateway new Docker access just to enable a terminal. The shell runs in a disposable, unprivileged container with no Docker socket, network, `sudo`, or gateway data. The project is mounted read/write at `/workspace`; use a dedicated directory for test projects and keep secrets and gateway state out of it.
+
+Set these variables on the gateway, then restart it:
+
+| Variable | Value |
+| --- | --- |
+| `NANOBOT_PROJECT_TERMINAL` | `1` |
+| `NANOBOT_TERMINAL_DOCKER` | Absolute path to a trusted Docker CLI, default `/usr/bin/docker` |
+| `NANOBOT_TERMINAL_PROJECTS` | Dedicated projects directory visible to the gateway |
+| `NANOBOT_TERMINAL_HOST_PROJECTS` | The same directory from the Docker daemon's host filesystem |
+| `NANOBOT_TERMINAL_IMAGE` | The immutable local `sha256:…` image ID of a trusted Debian-based Python slim image with Bash, `timeout`, and `libseccomp.so.2` |
+| `NANOBOT_TERMINAL_UID`, `NANOBOT_TERMINAL_GID` | Nonzero UID and GID for project file access, both default to `1000` |
+
+Use a trusted directory layout with matching host and gateway paths. Only direct project subdirectories are eligible; the projects directory itself, the default gateway workspace, and other gateway state are not. Don't map `/home` or arbitrary system directories. If the Docker launcher or isolation fails, the terminal does not fall back to a gateway shell.

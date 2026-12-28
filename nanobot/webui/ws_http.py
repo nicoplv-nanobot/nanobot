@@ -97,6 +97,7 @@ from nanobot.webui.ingress_policy import WebUIIngressPolicy
 from nanobot.webui.media_gateway import WebUIMediaGateway
 from nanobot.webui.mutation import MutationResult
 from nanobot.webui.project_file_list import project_file_list_payload
+from nanobot.webui.project_terminal import ProjectTerminal
 from nanobot.webui.recovery import RecoveryActionError
 from nanobot.webui.session_automations import serialize_automation_jobs
 from nanobot.webui.session_context import session_context_payload
@@ -426,10 +427,17 @@ class GatewayHTTPHandler:
         self._runtime_surface = runtime_surface
         self._channel_runtime_status = channel_runtime_status
 
+        from nanobot.config.paths import resolve_data_dir
         from nanobot.webui.settings_api import runtime_capabilities as _rc
         from nanobot.webui.settings_routes import WebUISettingsRouter
 
+        self.project_terminal = ProjectTerminal(
+            workspaces,
+            protected_paths=(settings.config.path.parent, resolve_data_dir(settings.config.path)),
+        )
         self._capabilities = _rc(runtime_surface, runtime_capabilities_overrides or {})
+        if self.project_terminal.runtime is not None:
+            self._capabilities["project_terminal"] = True
         self.settings_routes = WebUISettingsRouter(
             settings=settings,
             bus=bus,
@@ -497,6 +505,13 @@ class GatewayHTTPHandler:
         params = MutationParams(payload)
         try:
             with self.bus.admission.activity():
+                if action == "project.terminal.open":
+                    session_key = payload.get("session_key")
+                    if not isinstance(session_key, str) or not _is_websocket_channel_session_key(session_key):
+                        return MutationResult.failure(400, "invalid session key")
+                    if self._is_private_session(session_key):
+                        return MutationResult.failure(404, "session not found")
+                    return self.project_terminal.issue(connection, session_key, self._bootstrap_ws_url(headers))
                 if action.startswith("settings."):
                     return await self.settings_routes.dispatch_mutation(connection, headers, action, params)
                 if (direct := self._DIRECT_MUTATIONS.get(action)) is not None:

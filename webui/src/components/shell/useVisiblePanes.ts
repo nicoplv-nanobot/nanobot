@@ -17,11 +17,14 @@ interface VisiblePanesOptions {
   headerTitle: string;
   filesTitle: string;
   isFilesPane: (key: string) => boolean;
+  terminalPane?: { key: string; title: string };
+  terminalFocused?: boolean;
 }
 
 export function useVisiblePanes({
   activeKey, workbenchState, nativeSessionKeys, temporaryChatActive, activeSession, temporarySessions,
   activeTabState, openingPaneKey, sessionsByKey, titleForSession, headerTitle, filesTitle, isFilesPane,
+  terminalPane, terminalFocused,
 }: VisiblePanesOptions) {
   const workbenchPaneSessions = useMemo(() => (activeTabState?.layoutPaneKeys ?? [])
     .flatMap(key => nativeSessionKeys.has(key) ? sessionsByKey.get(key) ?? [] : temporarySessions[key] ?? []), [activeTabState, nativeSessionKeys, sessionsByKey, temporarySessions]);
@@ -36,6 +39,7 @@ export function useVisiblePanes({
       // Number duplicate explorers by membership so their labels survive layout reordering.
       const filesKeys = activeTabState.paneKeys.filter(isFilesPane);
       return activeTabState.layoutPaneKeys.flatMap((key): import("@/components/workbench/PaneWorkbench").WorkbenchPane[] => {
+        if (terminalPane?.key === key) return [{ ...terminalPane, kind: "terminal" }];
         if (isFilesPane(key)) {
           const title = filesKeys.length > 1 ? `${filesTitle} ${filesKeys.indexOf(key) + 1}` : filesTitle;
           return [{ key, kind: "files", title }];
@@ -65,10 +69,11 @@ export function useVisiblePanes({
     openingPaneKey,
     headerTitle,
     paneChromeEnabled,
+    terminalPane,
     titleForSession,
     workbenchPaneSessions,
   ]);
-  const renderedActivePaneKey = activeKey ?? renderedWorkbenchPanes[0].key;
+  const renderedActivePaneKey = (terminalFocused && terminalPane ? terminalPane.key : activeKey) ?? renderedWorkbenchPanes[0].key;
   const renderedWorkbenchLayout = paneChromeEnabled && activeTabState
     ? activeTabState.layout
     : "columns";

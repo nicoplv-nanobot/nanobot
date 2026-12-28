@@ -43,6 +43,7 @@ from nanobot.webui.http_utils import (
 )
 from nanobot.webui.inbound_commands import WebUICommandRouter
 from nanobot.webui.outbound_delivery import ChatAudience, WebUIAudience, WebUIOutboundDelivery
+from nanobot.webui.project_terminal import TERMINAL_SOCKET_PATH
 from nanobot.webui.websocket_logging import websockets_server_logger
 
 _WEBUI_HTTP_OPEN_TIMEOUT_S = 360.0
@@ -808,7 +809,10 @@ class WebSocketChannel(BaseChannel):
         self._retired_connections.discard(connection)
         request = connection.request
         path_part = request.path if request else "/"
-        _, query = _parse_request_path(path_part)
+        path, query = _parse_request_path(path_part)
+        if path == TERMINAL_SOCKET_PATH:
+            await self.gateway.http.project_terminal.serve(connection)
+            return
         client_id_raw = _query_first(query, "client_id")
         client_id = client_id_raw.strip() if client_id_raw else ""
         if not client_id:

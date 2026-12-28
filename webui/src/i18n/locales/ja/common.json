@@ -2690,6 +2690,8 @@
     "copied": "コピーしました"
   },
   "workbench": {
+    "terminal": "ターミナル",
+    "terminalError": "ターミナルに接続できません。プロジェクトでターミナルへのアクセスが有効か確認してください。",
     "paneCount_one": "{{count}} ペイン",
     "paneCount_other": "{{count}} ペイン",
     "splitNamed": "分割表示：{{title}}",
