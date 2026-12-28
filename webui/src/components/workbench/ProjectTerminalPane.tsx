@@ -6,6 +6,8 @@ import "@xterm/xterm/css/xterm.css";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { useClient } from "@/providers/ClientProvider";
+import { useThemeValue } from "@/hooks/useTheme";
+import { readTerminalTheme } from "@/lib/terminal-theme";
 
 const MAX_BUFFER_BYTES = 2 * 1024 * 1024;
 
@@ -13,6 +15,7 @@ export default function ProjectTerminalPane({ sessionKey, active }: { sessionKey
   const { t } = useTranslation();
   const { client } = useClient();
   const toast = useToast();
+  const dark = useThemeValue() === "dark";
   const host = useRef<HTMLDivElement>(null);
   const terminalRef = useRef<Terminal | null>(null);
   const refitRef = useRef<(() => void) | null>(null);
@@ -24,7 +27,7 @@ export default function ProjectTerminalPane({ sessionKey, active }: { sessionKey
   useEffect(() => {
     const container = host.current;
     if (!container) return;
-    const terminal = new Terminal({ scrollback: 1000, cursorBlink: true, fontSize: 13, allowProposedApi: false });
+    const terminal = new Terminal({ scrollback: 1000, cursorBlink: true, fontSize: 13, allowProposedApi: false, theme: readTerminalTheme(document.documentElement.classList.contains("dark")) });
     const fit = new FitAddon();
     terminal.loadAddon(fit);
     terminal.open(container);
@@ -96,6 +99,18 @@ export default function ProjectTerminalPane({ sessionKey, active }: { sessionKey
   }, [attempt, client, error, sessionKey, toast]);
 
   useEffect(() => {
+    if (!terminalRef.current) return;
+    terminalRef.current.options.theme = readTerminalTheme(dark);
+    // Theme styles (paper, sunset, …) override the same variables without
+    // flipping light/dark; re-read them when the root attributes change.
+    const observer = new MutationObserver(() => {
+      if (terminalRef.current) terminalRef.current.options.theme = readTerminalTheme(dark);
+    });
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-theme-style"] });
+    return () => observer.disconnect();
+  }, [attempt, dark]);
+
+  useEffect(() => {
     if (!active) return;
     // Refit when the pane becomes the displayed one: compact mode keeps
     // terminal panes mounted while hidden, and the first fit may have run
@@ -105,7 +120,7 @@ export default function ProjectTerminalPane({ sessionKey, active }: { sessionKey
   }, [active, attempt]);
 
   return (
-    <div className="relative flex h-full min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden bg-[#121212] p-2 text-white"
+    <div className="relative flex h-full min-h-0 w-full min-w-0 flex-1 flex-col overflow-hidden bg-background p-2 text-foreground"
       style={{ paddingTop: "calc(var(--pane-topbar-inset, var(--topbar-overlay-inset, 0px)) + 0.5rem)" }}
       aria-label={label}>
       <div ref={host} className="min-h-0 w-full min-w-0 flex-1 overflow-hidden" />
