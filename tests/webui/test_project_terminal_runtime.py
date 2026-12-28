@@ -1,4 +1,8 @@
+import asyncio
+import sys
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -29,3 +33,43 @@ def test_terminal_only_mounts_the_configured_project(tmp_path):
 def test_untrusted_resize_is_bounded(value):
     assert _size(value) is None
     assert _size('{"cols":120,"rows":40}') == (120, 40)
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Linux PTY runtime")
+@pytest.mark.asyncio
+async def test_owner_disconnect_does_not_interrupt_terminal_removal(tmp_path, monkeypatch):
+    project = tmp_path / "demo"
+    project.mkdir()
+    runtime = ProjectTerminalRuntime(Path("/usr/bin/docker"), tmp_path, Path("/host/projects"), "image", 1000, 1000)
+    rm_started, finish_rm, removed = asyncio.Event(), asyncio.Event(), asyncio.Event()
+
+    async def control(argv):
+        if "rm" in argv:
+            rm_started.set()
+            await finish_rm.wait()
+            removed.set()
+        return 0
+
+    class ClosedSocket:
+        async def __aiter__(self):
+            for message in ():
+                yield message
+
+    monkeypatch.setattr(ProjectTerminalRuntime, "_control", staticmethod(control))
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", AsyncMock(return_value=SimpleNamespace(
+        wait=asyncio.Event().wait, returncode=0,
+    )))
+    running = asyncio.create_task(runtime.serve(ClosedSocket(), project))
+    try:
+        await asyncio.wait_for(rm_started.wait(), 2)
+        running.cancel()
+        await asyncio.sleep(0)
+        assert not running.done()
+        finish_rm.set()
+        with pytest.raises(asyncio.CancelledError):
+            await asyncio.wait_for(running, 2)
+        assert removed.is_set()
+    finally:
+        finish_rm.set()
+        if not running.done():
+            await asyncio.gather(running, return_exceptions=True)

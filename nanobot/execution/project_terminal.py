@@ -15,6 +15,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from nanobot.utils.cancellation import shield_and_drain
+
 if TYPE_CHECKING:
     from websockets.asyncio.server import ServerConnection
 
@@ -170,12 +172,7 @@ class ProjectTerminalRuntime:
 
         try:
             # Finish or time out creation before removing the named container.
-            creating = asyncio.create_task(self._control(create))
-            try:
-                created = await asyncio.shield(creating)
-            except asyncio.CancelledError:
-                await asyncio.gather(creating, return_exceptions=True)
-                raise
+            created = await shield_and_drain(self._control(create))
             if created != 0:
                 raise OSError("Could not create the isolated terminal")
             termios.tcsetwinsize(secondary, (24, 80))
@@ -210,18 +207,25 @@ class ProjectTerminalRuntime:
             for task in done:
                 task.result()
         finally:
-            for task in active:
-                task.cancel()
-            await asyncio.gather(*active, return_exceptions=True)
-            if driver is not None and driver.returncode is None:
-                with suppress(ProcessLookupError):
-                    driver.kill()
-                await driver.wait()
-            os.close(primary)
-            if secondary >= 0:
-                os.close(secondary)
-            with suppress(OSError, TimeoutError):
-                await self._control(self._argv("rm", "--force", name))
+            async def cleanup() -> None:
+                try:
+                    for task in active:
+                        task.cancel()
+                    await asyncio.gather(*active, return_exceptions=True)
+                    if driver is not None and driver.returncode is None:
+                        with suppress(ProcessLookupError):
+                            driver.kill()
+                        await driver.wait()
+                finally:
+                    os.close(primary)
+                    if secondary >= 0:
+                        os.close(secondary)
+                    with suppress(OSError):
+                        await self._control(self._argv("rm", "--force", name))
+
+            # The authenticated WebUI owner can disconnect while the PTY socket
+            # is already closing. A second cancellation must not orphan Docker.
+            await shield_and_drain(cleanup())
 
 
 async def _resize_container(name: str, cols: int, rows: int) -> bool:
