@@ -82,6 +82,10 @@ class ProjectTerminalRuntime:
             return None
         return cls(docker, local, host, image, uid, gid)
 
+    def scratch_root(self) -> Path:
+        """Dedicated folder mounted for chats that have no project of their own."""
+        return self.local_root / "scratch"
+
     def project_mount(self, root: Path) -> Path:
         project = root.resolve(strict=True)
         if project != root or not project.is_dir():

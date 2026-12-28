@@ -434,6 +434,7 @@ class GatewayHTTPHandler:
         self.project_terminal = ProjectTerminal(
             workspaces,
             protected_paths=(settings.config.path.parent, resolve_data_dir(settings.config.path)),
+            default_workspace=skills_workspace_path,
         )
         self._capabilities = _rc(runtime_surface, runtime_capabilities_overrides or {})
         if self.project_terminal.runtime is not None:

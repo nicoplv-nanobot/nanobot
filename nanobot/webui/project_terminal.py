@@ -54,9 +54,11 @@ def _origin(request: Request, ws_url: str) -> str | None:
 class ProjectTerminal:
     def __init__(
         self, workspaces: WebUIWorkspaceController, *, protected_paths: tuple[Path, ...],
+        default_workspace: Path,
     ) -> None:
         self.runtime = ProjectTerminalRuntime.from_env()
         self._workspaces = workspaces
+        self._default_workspace = default_workspace.resolve(strict=False)
         self._protected = tuple(path.resolve() for path in protected_paths) if self.runtime else ()
         self._tickets: dict[str, _Grant] = {}
         self._active = 0
@@ -66,6 +68,10 @@ class ProjectTerminal:
         if scope is None:
             raise WorkspaceScopeError("session not found", status=404)
         project = scope.project_path.resolve(strict=True)
+        if self.runtime is not None and project == self._default_workspace:
+            # The default chat has no project: mount the dedicated scratch
+            # folder instead of the gateway workspace itself.
+            project = self.runtime.scratch_root().resolve(strict=True)
         if any(project.is_relative_to(path) or path.is_relative_to(project) for path in self._protected):
             raise WorkspaceScopeError("project not enabled for terminal access", status=403)
         assert self.runtime is not None

@@ -25,11 +25,25 @@ def terminal(tmp_path, monkeypatch):
     protected.mkdir()
     root = tmp_path / "project"
     root.mkdir()
-    runtime = SimpleNamespace(project_mount=Mock(), serve=AsyncMock())
+    projects_root = tmp_path / "projects"
+    scratch = projects_root / "scratch"
+    scratch.mkdir(parents=True)
+    default_workspace = tmp_path / "default-workspace"
+    default_workspace.mkdir()
+
+    def _project_mount(path):
+        if path not in (root, scratch):
+            raise ValueError("not a mapped project")
+
+    runtime = SimpleNamespace(
+        project_mount=Mock(side_effect=_project_mount), serve=AsyncMock(), scratch_root=lambda: scratch,
+    )
     monkeypatch.setattr("nanobot.webui.project_terminal.ProjectTerminalRuntime.from_env", lambda: runtime)
     workspaces = SimpleNamespace(existing_scope_for_session_key=Mock(return_value=SimpleNamespace(project_path=root)))
-    manager = ProjectTerminal(workspaces, protected_paths=(protected,))
-    return manager, workspaces, protected
+    manager = ProjectTerminal(
+        workspaces, protected_paths=(protected,), default_workspace=default_workspace,
+    )
+    return manager, workspaces, protected, default_workspace, scratch
 
 
 def _connection(origin=ORIGIN):
@@ -37,7 +51,7 @@ def _connection(origin=ORIGIN):
 
 
 def test_terminal_ticket_is_same_origin_single_use_and_webui_bound(terminal):
-    manager, _, _ = terminal
+    manager, _, _, _, _ = terminal
     owner = _connection()
     endpoint = _connection()
     endpoint.respond.side_effect = lambda status, message: status
@@ -52,7 +66,7 @@ def test_terminal_ticket_is_same_origin_single_use_and_webui_bound(terminal):
 
 
 def test_terminal_availability_checks_scope_without_issuing_a_ticket(terminal):
-    manager, workspaces, protected = terminal
+    manager, workspaces, protected, _, _ = terminal
     owner = _connection()
     runtime = manager.runtime
     assert manager.available(owner, KEY, WS_URL)
@@ -69,7 +83,7 @@ def test_terminal_availability_checks_scope_without_issuing_a_ticket(terminal):
 
 
 def test_terminal_does_not_mount_gateway_state_or_unknown_sessions(terminal):
-    manager, workspaces, protected = terminal
+    manager, workspaces, protected, _, _ = terminal
     owner = _connection()
     workspaces.existing_scope_for_session_key.return_value = SimpleNamespace(project_path=protected.parent)
     assert manager.issue(owner, KEY, WS_URL).status_code == 403
@@ -82,7 +96,7 @@ def test_terminal_does_not_mount_gateway_state_or_unknown_sessions(terminal):
 
 @pytest.mark.asyncio
 async def test_terminal_scope_is_revalidated_before_start(terminal):
-    manager, workspaces, protected = terminal
+    manager, workspaces, protected, _, _ = terminal
     owner, endpoint = _connection(), _connection()
     ticket = manager.issue(owner, KEY, WS_URL).result["token"]
     assert manager.authorize(endpoint, endpoint.request, {"token": [ticket]}, {owner}) is None
@@ -90,3 +104,33 @@ async def test_terminal_scope_is_revalidated_before_start(terminal):
     await manager.serve(endpoint)
     endpoint.close.assert_awaited_once()
     manager.runtime.serve.assert_not_awaited()
+
+
+def test_default_chat_terminal_uses_dedicated_scratch_folder(terminal):
+    manager, workspaces, _, default_workspace, scratch = terminal
+    owner = _connection()
+    workspaces.existing_scope_for_session_key.return_value = SimpleNamespace(project_path=default_workspace)
+    assert manager.available(owner, KEY, WS_URL)
+    manager.runtime.project_mount.assert_called_with(scratch)
+    assert manager.issue(owner, KEY, WS_URL).status_code == 200
+    assert manager._tickets and next(iter(manager._tickets.values())).project == scratch
+
+
+@pytest.mark.asyncio
+async def test_default_chat_terminal_serves_scratch_folder(terminal):
+    manager, workspaces, _, default_workspace, scratch = terminal
+    owner, endpoint = _connection(), _connection()
+    workspaces.existing_scope_for_session_key.return_value = SimpleNamespace(project_path=default_workspace)
+    ticket = manager.issue(owner, KEY, WS_URL).result["token"]
+    assert manager.authorize(endpoint, endpoint.request, {"token": [ticket]}, {owner}) is None
+    await manager.serve(endpoint)
+    manager.runtime.serve.assert_awaited_once_with(endpoint, scratch)
+
+
+def test_default_chat_terminal_unavailable_when_scratch_folder_missing(terminal):
+    manager, workspaces, _, default_workspace, scratch = terminal
+    owner = _connection()
+    workspaces.existing_scope_for_session_key.return_value = SimpleNamespace(project_path=default_workspace)
+    manager.runtime.scratch_root = lambda: scratch.parent / "missing-scratch"
+    assert not manager.available(owner, KEY, WS_URL)
+    assert manager.issue(owner, KEY, WS_URL).status_code == 403

@@ -1,6 +1,6 @@
 # WebUI project terminal
 
-In a conversation assigned to an eligible project folder, choose **+ Add pane → Terminal**. If the option is missing, use the project picker to select a folder directly under the gateway’s configured projects directory and open a conversation there. The default chat workspace is not eligible. The terminal uses the existing WebUI login. On desktop it sits beside the other panes; on a narrow screen, use the pane switcher. Closing the pane, leaving its workbench, or disconnecting from the WebUI ends the shell. The terminal does not resume a shell after reload, share its input/output with the agent, or forward to a different instance.
+In a conversation assigned to an eligible project folder, choose **+ Add pane → Terminal**. If the option is missing, use the project picker to select a folder directly under the gateway’s configured projects directory and open a conversation there. The default chat (no project) also gets a terminal, mounted on a dedicated `scratch` folder directly under the projects directory — the gateway workspace itself is never mounted. The terminal uses the existing WebUI login. On desktop it sits beside the other panes; on a narrow screen, use the pane switcher. Closing the pane, leaving its workbench, or disconnecting from the WebUI ends the shell. The terminal does not resume a shell after reload, share its input/output with the agent, or forward to a different instance.
 
 ## Enabling it on a development gateway
 
@@ -17,4 +17,4 @@ Set these variables on the gateway, then restart it:
 | `NANOBOT_TERMINAL_IMAGE` | The immutable local `sha256:…` image ID of a trusted Debian-based Python slim image with Bash, `timeout`, and `libseccomp.so.2` |
 | `NANOBOT_TERMINAL_UID`, `NANOBOT_TERMINAL_GID` | Nonzero UID and GID for project file access, both default to `1000` |
 
-Use a trusted directory layout with matching host and gateway paths. Only direct project subdirectories are eligible; the projects directory itself, the default gateway workspace, and other gateway state are not. Don't map `/home` or arbitrary system directories. If the Docker launcher or isolation fails, the terminal does not fall back to a gateway shell.
+Use a trusted directory layout with matching host and gateway paths. Only direct project subdirectories are eligible; the projects directory itself, the default gateway workspace, and other gateway state are not. Create the `scratch` folder under the projects directory (`mkdir -p <projects>/scratch`); the default chat's terminal mounts it, and it stays hidden until the folder exists. Don't map `/home` or arbitrary system directories. If the Docker launcher or isolation fails, the terminal does not fall back to a gateway shell.

@@ -73,3 +73,17 @@ async def test_owner_disconnect_does_not_interrupt_terminal_removal(tmp_path, mo
         finish_rm.set()
         if not running.done():
             await asyncio.gather(running, return_exceptions=True)
+
+
+def test_terminal_scratch_root_is_a_direct_child_of_the_projects_root(tmp_path):
+    root = tmp_path / "projects"
+    scratch = root / "scratch"
+    nested = scratch / "nested"
+    nested.mkdir(parents=True)
+    runtime = ProjectTerminalRuntime(Path("/usr/bin/docker"), root, Path("/host/projects"), "image", 1000, 1000)
+    assert runtime.scratch_root() == scratch
+    argv = runtime.create_argv("terminal", runtime.scratch_root())
+    assert argv.count("--mount") == 1
+    assert argv[argv.index("--mount") + 1] == "type=bind,src=/host/projects/scratch,dst=/workspace,bind-recursive=disabled"
+    with pytest.raises(ValueError):
+        runtime.create_argv("terminal", nested)
