@@ -402,9 +402,9 @@ function Shell({
   const activeTabKey = activeTabMatch?.tabKey ?? null;
   const [terminal, setTerminal] = useState<{ tab: string; session: string; focusFrom: string | null } | null>(null);
   const baseTab = activeTabMatch?.tab;
-  useEffect(() => () => {
-    setTerminal(current => current?.tab === activeTabKey ? null : current);
-  }, [activeTabKey]);
+  // Keep the terminal intent across tab switches: liveTerminal gates on the
+  // active tab, so the pane only renders in its own tab but survives trips
+  // away and back (the shell reconnects when the pane remounts).
   const liveTerminal = projectTerminalEnabled && localActive && terminal && terminal.tab === activeTabKey
     && topicSessions.some(session => session.key === terminal.session) ? terminal : null;
   // Terminal panes never enter the synchronized/persisted workbench state.
