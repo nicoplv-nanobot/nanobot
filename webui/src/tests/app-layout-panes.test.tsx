@@ -12,6 +12,8 @@ import App from "@/App";
 import { fetchBootstrap } from "@/lib/bootstrap";
 import { openOverview } from "./open-overview";
 
+vi.mock("@/components/workbench/ProjectTerminalPane", () => ({ default: () => null }));
+
 describe("App layout", () => {
   it.each([false, true])("offers the project terminal only when the gateway marks the chat eligible (%s)", async (available) => {
     vi.mocked(fetchBootstrap).mockResolvedValue({
@@ -38,6 +40,48 @@ describe("App layout", () => {
     expect(requestMutationSpy).toHaveBeenCalledWith("project.terminal.status", { session_key: "websocket:alpha" });
     expect(requestMutationSpy.mock.calls.some(([action]) => action === "project.terminal.open")).toBe(false);
   });
+  it.each(["new conversation", "focus change"] as const)("keeps the terminal in its layout position after a %s", async (action) => {
+    vi.mocked(fetchBootstrap).mockResolvedValue({
+      token: "tok", api_token: "api-tok", ws_path: "/", runtime_capabilities: { project_terminal: true },
+    });
+    scenario.mockClientStatus = "open";
+    scenario.mockSessions = [{
+      key: "websocket:alpha", chatId: "alpha", channel: "websocket",
+      createdAt: null, updatedAt: null, title: "Alpha", preview: "",
+      workspaceScope: { project_path: "/projects/alpha", access_mode: "restricted" },
+    }];
+    requestMutationSpy.mockImplementation(async (name) => name === "project.terminal.status" ? { available: true } : {});
+    window.history.replaceState(null, "", "/#/chat/websocket%3Aalpha");
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(await screen.findByRole("button", { name: "Add pane" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Terminal", exact: true }));
+    const grid = await screen.findByTestId("pane-grid");
+    const paneOrder = () => Array.from(grid.children, pane => pane.getAttribute("aria-label"));
+    await waitFor(() => expect(paneOrder()).toEqual(["Alpha", "Terminal"]));
+
+    if (action === "new conversation") {
+      await user.click(screen.getByRole("button", { name: "Add pane" }));
+      await user.click(await screen.findByRole("menuitem", { name: "New conversation" }));
+      await waitFor(() => expect(paneOrder()).toEqual(["Alpha", "Terminal", "New topic"]));
+    } else {
+      const alpha = screen.getByRole("region", { name: "Alpha" });
+      const terminal = screen.getByRole("region", { name: "Terminal" });
+      vi.spyOn(alpha, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 500, 800));
+      vi.spyOn(terminal, "getBoundingClientRect").mockReturnValue(new DOMRect(500, 0, 500, 800));
+      const handle = screen.getByRole("button", { name: "Move Terminal pane" });
+      fireEvent.pointerDown(handle, { button: 0, pointerId: 1, clientX: 750, clientY: 790 });
+      fireEvent.pointerMove(window, { buttons: 1, pointerId: 1, clientX: 250, clientY: 400 });
+      fireEvent.pointerUp(window, { pointerId: 1, clientX: 250, clientY: 400 });
+      expect(paneOrder()).toEqual(["Terminal", "Alpha"]);
+
+      await user.click(within(alpha).getByRole("textbox", { name: "Message Alpha" }));
+      expect(screen.queryByRole("button", { name: "Move Terminal pane" })).not.toBeInTheDocument();
+      expect(paneOrder()).toEqual(["Terminal", "Alpha"]);
+    }
+  });
+
   it("manages workbench panes, mobile single-pane mode, view transitions, and group persistence", async () => {
     {
       scenario.mockSessions = [

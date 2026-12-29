@@ -400,19 +400,28 @@ function Shell({
     return workbenchTabForPane(workbenchState, focusedPaneKey);
   }, [focusedPaneKey, activeSession?.kind, temporaryFiles, temporarySessions, workbenchState]);
   const activeTabKey = activeTabMatch?.tabKey ?? null;
-  const [terminal, setTerminal] = useState<{ tab: string; session: string; focusFrom: string | null } | null>(null);
+  const [terminal, setTerminal] = useState<{
+    tab: string;
+    session: string;
+    focusFrom: string | null;
+    panesBefore: readonly string[];
+  } | null>(null);
   const baseTab = activeTabMatch?.tab;
   // Keep the terminal intent across tab switches: liveTerminal gates on the
   // active tab, so the pane only renders in its own tab but survives trips
   // away and back (the shell reconnects when the pane remounts).
   const liveTerminal = projectTerminalEnabled && localActive && terminal && terminal.tab === activeTabKey
     && topicSessions.some(session => session.key === terminal.session) ? terminal : null;
-  // Terminal panes never enter the synchronized/persisted workbench state.
-  const activeTabState = useMemo(() => baseTab && liveTerminal ? {
-    ...baseTab,
-    paneKeys: [...baseTab.paneKeys, PROJECT_TERMINAL_KEY],
-    layoutPaneKeys: [...baseTab.layoutPaneKeys, PROJECT_TERMINAL_KEY],
-  } : baseTab ?? null, [baseTab, liveTerminal]);
+  // Keep the terminal's layout slot local. Count surviving predecessors so
+  // removing a pane before the terminal doesn't move it past a newly added pane.
+  const panesBeforeTerminal = liveTerminal?.panesBefore;
+  const activeTabState = useMemo(() => {
+    if (!baseTab || !panesBeforeTerminal) return baseTab ?? null;
+    const layoutPaneKeys = [...baseTab.layoutPaneKeys];
+    const slot = layoutPaneKeys.filter(key => panesBeforeTerminal.includes(key)).length;
+    layoutPaneKeys.splice(slot, 0, PROJECT_TERMINAL_KEY);
+    return { ...baseTab, paneKeys: [...baseTab.paneKeys, PROJECT_TERMINAL_KEY], layoutPaneKeys };
+  }, [baseTab, panesBeforeTerminal]);
   const activePaneSession = activeSession;
   useEffect(() => {
     if (!activeTabKey || !focusedPaneKey || !activeTabState?.paneKeys.includes(focusedPaneKey)) return;
@@ -1145,9 +1154,9 @@ function Shell({
   const onOpenTerminal = () => {
     if (!activeTabKey || !focusedPaneKey) return;
     if (liveTerminal) { onActivateWorkbenchPane(PROJECT_TERMINAL_KEY); return; }
-    if (!canOpenTerminal || !terminalSessionKey) return;
+    if (!canOpenTerminal || !terminalSessionKey || !baseTab) return;
     setMaximizedPane(null);
-    setTerminal({ tab: activeTabKey, session: terminalSessionKey, focusFrom: focusedPaneKey });
+    setTerminal({ tab: activeTabKey, session: terminalSessionKey, focusFrom: focusedPaneKey, panesBefore: baseTab.layoutPaneKeys });
   };
 
   const onMaximizePane = useCallback((key: string) => {
@@ -1559,8 +1568,13 @@ function Shell({
                       }}
                       onPaneOrderChange={(paneKeys) => {
                         if (!activeTabKey) return;
+                        const terminalSlot = paneKeys.indexOf(PROJECT_TERMINAL_KEY);
+                        if (liveTerminal && terminalSlot !== -1) {
+                          const panesBefore = paneKeys.slice(0, terminalSlot);
+                          setTerminal(current => current?.tab === activeTabKey ? { ...current, panesBefore } : current);
+                        }
                         updateWorkbenchState((current) => (
-                          setWorkbenchPaneLayoutOrder(current, activeTabKey, paneKeys)
+                          setWorkbenchPaneLayoutOrder(current, activeTabKey, paneKeys.filter(key => key !== PROJECT_TERMINAL_KEY))
                         ));
                       }}
                       onSplitRatiosChange={(splitRatios) => {
