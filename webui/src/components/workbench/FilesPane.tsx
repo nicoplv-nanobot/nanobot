@@ -93,12 +93,13 @@ function FileReader({ paneKey, tab, source, store, onOpen }: {
   </FileActionsProvider>;
 }
 
-export function FilesPane({ paneKey, store, sources, active, onOpenFile }: {
+export function FilesPane({ paneKey, store, sources, active, onOpenFile, onActiveProjectChange }: {
   paneKey: string;
   store: FilePreviewStore;
   sources: WorkspaceFileSource[];
   active: boolean;
   onOpenFile: (path: string, source: WorkspaceFileSource) => void;
+  onActiveProjectChange: (paneKey: string, sessionKey: string | null) => void;
 }) {
   const { t } = useTranslation();
   const { state, selectTab, closeTab } = useFilePreviewState(paneKey, store);
@@ -116,6 +117,10 @@ export function FilesPane({ paneKey, store, sources, active, onOpenFile }: {
   const showTreeRef = useRef<HTMLButtonElement>(null);
   const projects = [...new Map(sources.map(source => [source.scopeKey, source] as const).reverse()).values()].reverse();
   const project = projects.find(source => source.scopeKey === projectOverride) ?? activeSource ?? sources[0];
+  const projectSessionKey = project && !project.temporary ? project.sessionKey : null;
+  useEffect(() => {
+    if (active) onActiveProjectChange(paneKey, projectSessionKey);
+  }, [active, onActiveProjectChange, paneKey, projectSessionKey]);
   const compactReader = Boolean(activeTab && treeForTab !== activeTab.id);
   useEffect(() => {
     for (const tab of state.tabs) {

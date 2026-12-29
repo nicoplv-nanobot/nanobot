@@ -12,7 +12,9 @@ import App from "@/App";
 import { fetchBootstrap } from "@/lib/bootstrap";
 import { openOverview } from "./open-overview";
 
-vi.mock("@/components/workbench/ProjectTerminalPane", () => ({ default: () => null }));
+vi.mock("@/components/workbench/ProjectTerminalPane", () => ({
+  default: ({ sessionKey }: { sessionKey: string }) => <div data-testid="project-terminal">{sessionKey}</div>,
+}));
 
 describe("App layout", () => {
   it.each([false, true])("offers the project terminal only when the gateway marks the chat eligible (%s)", async (available) => {
@@ -40,6 +42,34 @@ describe("App layout", () => {
     expect(requestMutationSpy).toHaveBeenCalledWith("project.terminal.status", { session_key: "websocket:alpha" });
     expect(requestMutationSpy.mock.calls.some(([action]) => action === "project.terminal.open")).toBe(false);
   });
+  it("opens the terminal from a focused Files pane using its selected project", async () => {
+    vi.mocked(fetchBootstrap).mockResolvedValue({
+      token: "tok", api_token: "api-tok", ws_path: "/", runtime_capabilities: { project_terminal: true },
+    });
+    scenario.mockClientStatus = "open";
+    scenario.mockSessions = ["alpha", "beta"].map(chatId => ({
+      key: `websocket:${chatId}`, chatId, channel: "websocket",
+      createdAt: null, updatedAt: null, title: chatId, preview: "",
+      workspaceScope: { project_path: `/projects/${chatId}`, access_mode: "restricted" },
+    }));
+    requestMutationSpy.mockImplementation(async (name) => name === "project.terminal.status" ? { available: true } : {});
+    window.history.replaceState(null, "", "/#/chat/websocket%3Aalpha");
+    const user = userEvent.setup();
+    render(<App />);
+
+    const addPane = async () => user.click(await screen.findByRole("button", { name: "Add pane" }));
+    await addPane();
+    await user.click(await screen.findByRole("menuitem", { name: "Files", exact: true }));
+    await waitFor(() => expect(window.location.hash).toMatch(/^#\/files\//));
+    const project = await screen.findByRole("combobox", { name: "Project files" });
+    await user.selectOptions(project, within(project).getByRole("option", { name: "/projects/beta" }));
+    await addPane();
+    await user.click(await screen.findByRole("menuitem", { name: "Terminal", exact: true }));
+
+    expect(requestMutationSpy).toHaveBeenCalledWith("project.terminal.status", { session_key: "websocket:beta" });
+    expect(await screen.findByTestId("project-terminal")).toHaveTextContent("websocket:beta");
+  });
+
   it.each(["new conversation", "focus change"] as const)("keeps the terminal in its layout position after a %s", async (action) => {
     vi.mocked(fetchBootstrap).mockResolvedValue({
       token: "tok", api_token: "api-tok", ws_path: "/", runtime_capabilities: { project_terminal: true },

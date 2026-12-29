@@ -468,9 +468,18 @@ function Shell({
     });
   }, [sessionsByKey, temporarySessions, visibleSessionKeys]);
   const sessionWorkspaceScope = (activeChatId ? workspaceOverrides[activeChatId] : null) ?? activePaneSession?.workspaceScope;
+  const [activeFilesProject, setActiveFilesProject] = useState<{ paneKey: string; sessionKey: string | null } | null>(null);
+  const onActiveFilesProjectChange = useCallback((paneKey: string, sessionKey: string | null) => {
+    setActiveFilesProject(current => current?.paneKey === paneKey && current.sessionKey === sessionKey
+      ? current : { paneKey, sessionKey });
+  }, []);
+  const terminalSource = activeFilesProject?.paneKey === focusedPaneKey && activeFilesProject.sessionKey
+    ? sessionsByKey.get(activeFilesProject.sessionKey) : activeSession;
   const terminalSessionKey = projectTerminalEnabled && chatVisible && activeTabKey && !temporaryChatActive
-    && activeSession?.kind !== "channel" ? activeSession?.key ?? null : null;
-  const canOpenTerminal = useProjectTerminalAvailability(client, terminalSessionKey, sessionWorkspaceScope?.project_path);
+    && terminalSource?.kind !== "channel" ? terminalSource?.key ?? null : null;
+  const terminalProjectPath = terminalSource
+    ? (workspaceOverrides[terminalSource.chatId] ?? terminalSource.workspaceScope)?.project_path : undefined;
+  const canOpenTerminal = useProjectTerminalAvailability(client, terminalSessionKey, terminalProjectPath);
   const activeWorkspaceScope = useMemo<WorkspaceScopePayload | null>(() => {
     if (temporaryChatRequested) {
       return workspaces?.default_scope
@@ -1591,7 +1600,7 @@ function Shell({
                         }
                         if (isFilesPane(pane.key) && paneChromeEnabled) {
                           return <FilesPane paneKey={pane.key} store={filePreviewStore} sources={sourcesForFilesPane(pane.key)}
-                            active={context.active}
+                            active={context.active} onActiveProjectChange={onActiveFilesProjectChange}
                             onOpenFile={(path, source) => openWorkspaceFile(source, path, false, pane.key)} />;
                         }
                         if (!paneChromeEnabled) {
