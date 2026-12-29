@@ -96,7 +96,6 @@ from nanobot.webui.http_utils import (
 from nanobot.webui.ingress_policy import WebUIIngressPolicy
 from nanobot.webui.media_gateway import WebUIMediaGateway
 from nanobot.webui.mutation import MutationResult
-from nanobot.webui.project_file_list import project_file_list_payload
 from nanobot.webui.project_terminal import ProjectTerminal
 from nanobot.webui.recovery import RecoveryActionError
 from nanobot.webui.session_automations import serialize_automation_jobs
@@ -116,6 +115,7 @@ from nanobot.webui.session_list_index import (
 )
 from nanobot.webui.settings_contracts import MutationParams
 from nanobot.webui.settings_contracts import query_first as _mutation_text
+from nanobot.webui.shared_files import SharedFiles
 from nanobot.webui.sidebar_state import (
     WebUISidebarState,
     ensure_webui_archives_imported,
@@ -433,8 +433,15 @@ class GatewayHTTPHandler:
 
         self.project_terminal = ProjectTerminal(
             workspaces,
-            protected_paths=(settings.config.path.parent, resolve_data_dir(settings.config.path)),
+            protected_paths=(
+                settings.config.path, settings.config.path.parent, resolve_data_dir(settings.config.path),
+                *((session_manager.sessions_dir,) if session_manager else ()),
+            ),
             default_workspace=skills_workspace_path,
+        )
+        self.shared_files = SharedFiles(
+            skills_workspace_path,
+            protected=(settings.config.path, *((session_manager.sessions_dir,) if session_manager else ())),
         )
         self._capabilities = _rc(runtime_surface, runtime_capabilities_overrides or {})
         if self.project_terminal.runtime is not None:
@@ -1441,6 +1448,24 @@ class GatewayHTTPHandler:
             extra_headers=_NO_STORE_HEADERS,
         )
 
+    def _handle_shared_files(self, request: WsRequest, route: str) -> Response:
+        if not self.check_api_token(request):
+            return _http_response(b"Unauthorized", status=401, extra_headers=_NO_STORE_HEADERS)
+        try:
+            if route == "/api/files":
+                payload = self.shared_files.roots()
+            else:
+                _, _, _, root, action = route.split("/", 4)
+                path = _query_first(_parse_query(request.path), "path")
+                payload = self.shared_files.browse(root, action, path)
+        except (WorkspaceScopeError, WebUIFilePreviewError) as exc:
+            return _http_response(exc.message.encode("utf-8"), status=exc.status, extra_headers=_NO_STORE_HEADERS)
+        return _http_json_response(
+            payload,
+            accept_encoding=_combined_list_header(request.headers, "Accept-Encoding"),
+            extra_headers=_NO_STORE_HEADERS,
+        )
+
     def _handle_project_file_list(self, request: WsRequest, key: str) -> Response:
         decoded_key = self._authorize_websocket_session(request, key)
         if isinstance(decoded_key, Response):
@@ -1450,7 +1475,7 @@ class GatewayHTTPHandler:
             scope = self.workspaces.existing_scope_for_session_key(decoded_key, require_valid_project=True)
             if scope is None:
                 raise WorkspaceScopeError("session not found", status=404)
-            payload = project_file_list_payload(_query_first(_parse_query(request.path), "path"), scope=scope)
+            payload = self.shared_files.list_project(scope.project_path, _query_first(_parse_query(request.path), "path"))
         except WorkspaceScopeError as exc:
             return _http_response(exc.message.encode("utf-8"), status=exc.status, extra_headers=_NO_STORE_HEADERS)
         return _http_json_response(
@@ -1674,6 +1699,10 @@ class GatewayHTTPHandler:
             return await self._handle_sessions_list(request)
         if got == "/api/commands":
             return self._handle_commands(request)
+        if got == "/api/files" or got in {
+            f"/api/files/{root}/{action}" for root in ("workspace", "projects") for action in ("list", "preview")
+        }:
+            return await asyncio.to_thread(self._handle_shared_files, request, got)
         if got == "/api/workspaces/directories":
             return await self._handle_workspace_directories(request)
         if got == "/api/workspaces":

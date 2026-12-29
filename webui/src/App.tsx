@@ -286,7 +286,6 @@ function Shell({
   const filesOrigins = useRef(new Map<string, string>());
   const preferredFilesPane = useRef(new Map<string, string>());
   const [maximizedPane, setMaximizedPane] = useState<{ tab: string; key: string } | null>(null);
-  const [temporaryFiles, setTemporaryFiles] = useState<Record<string, string>>({});
   const [creatingPaneKey, setCreatingPaneKey] = useState<string | null>(null);
   const creatingPane = creatingPaneKey !== null;
   const [deletingKeys, setDeletingKeys] = useState<Set<string>>(() => new Set());
@@ -386,19 +385,10 @@ function Shell({
   }, [topicSessions, chatActiveKey, temporarySessions]);
   const activeTabMatch = useMemo(() => {
     if (!focusedPaneKey || activeSession?.kind === "channel") return null;
-    const temporarySource = isFilesPane(focusedPaneKey) ? temporaryFiles[focusedPaneKey] : focusedPaneKey;
-    if (temporarySource && temporarySessions[temporarySource]) {
-      const companion = Object.keys(temporaryFiles).find(key => temporaryFiles[key] === temporarySource);
-      if (!companion) return null;
-      const keys = [temporarySource, companion];
-      return { tabKey: `temp:${temporarySource}`, tab: {
-        paneKeys: keys, layoutPaneKeys: keys, explicit: false, title: null,
-        layout: "columns" as const, splitRatios: [],
-      } };
-    }
+    if (temporarySessions[focusedPaneKey]) return null;
     if (isFilesPane(focusedPaneKey) && !Object.values(workbenchState.tabs).some(tab => tab.paneKeys.includes(focusedPaneKey))) return null;
     return workbenchTabForPane(workbenchState, focusedPaneKey);
-  }, [focusedPaneKey, activeSession?.kind, temporaryFiles, temporarySessions, workbenchState]);
+  }, [focusedPaneKey, activeSession?.kind, temporarySessions, workbenchState]);
   const activeTabKey = activeTabMatch?.tabKey ?? null;
   const [terminal, setTerminal] = useState<{
     tab: string;
@@ -875,27 +865,18 @@ function Shell({
   }, []);
 
   const fileSourceFor = useCallback((session: ChatSummary): WorkspaceFileSource => {
-    const temporary = Boolean(temporarySessions[session.key]);
     const scope = workspaceOverrides[session.chatId] ?? session.workspaceScope ?? workspaces?.default_scope;
     const rootPath = scope?.project_path ?? "";
     return {
-      sessionKey: session.key, chatId: session.chatId, temporary, rootPath,
+      sessionKey: session.key, chatId: session.chatId, temporary: false, rootPath,
       projectName: sidebarState.project_name_overrides[rootPath] || scope?.project_name || rootPath,
-      scopeKey: JSON.stringify([temporary ? session.key : null, rootPath || session.key, scope?.access_mode, scope?.restrict_to_workspace]),
+      scopeKey: JSON.stringify([rootPath || session.key, scope?.access_mode, scope?.restrict_to_workspace]),
     };
-  }, [sidebarState.project_name_overrides, temporarySessions, workspaceOverrides, workspaces?.default_scope]);
+  }, [sidebarState.project_name_overrides, workspaceOverrides, workspaces?.default_scope]);
 
-  const fileSources = useMemo(() => new Map([...topicSessions, ...temporarySessionList]
+  const fileSources = useMemo(() => new Map(topicSessions
     .filter(session => session.kind !== "channel")
-    .map(session => [session.key, fileSourceFor(session)])), [fileSourceFor, temporarySessionList, topicSessions]);
-
-  useEffect(() => {
-    for (const [paneKey, sourceKey] of Object.entries(temporaryFiles)) {
-      if (temporarySessions[sourceKey]) continue;
-      filePreviewStore.delete(paneKey);
-      setTemporaryFiles(current => Object.fromEntries(Object.entries(current).filter(([id]) => id !== paneKey)));
-    }
-  }, [filePreviewStore, temporaryFiles, temporarySessions]);
+    .map(session => [session.key, fileSourceFor(session)])), [fileSourceFor, topicSessions]);
 
   const focusWorkbenchPane = useCallback((paneKey: string, replace = false) => {
     const temporary = Boolean(temporarySessionsRef.current[paneKey]);
@@ -906,17 +887,16 @@ function Shell({
   }, [activeKey, navigate, revealWorkbenchPane]);
 
   const openWorkspaceFile = useCallback((source: WorkspaceFileSource, path?: string, forceNew = false, fromFilesPane?: string) => {
-    const anchor = fromFilesPane ?? (!source.temporary && focusedPaneKey && activeTabState?.paneKeys.includes(source.sessionKey)
+    const anchor = fromFilesPane ?? (focusedPaneKey && activeTabState?.paneKeys.includes(source.sessionKey)
       ? focusedPaneKey : source.sessionKey);
-    const target = source.temporary ? null : workbenchTabForPane(workbenchState, anchor);
-    const sameTabFiles = source.temporary ? Object.keys(temporaryFiles).filter(key => temporaryFiles[key] === source.sessionKey)
-      : target?.tab.paneKeys.filter(isFilesPane) ?? [];
+    const target = workbenchTabForPane(workbenchState, anchor);
+    const sameTabFiles = target.tab.paneKeys.filter(isFilesPane);
     const preferred = target && preferredFilesPane.current.get(target.tabKey);
     const match = !forceNew && path ? sameTabFiles.find(key => filePreviewStore.get(key).tabs.some(tab =>
       tab.source?.scopeKey === source.scopeKey && (tab.value === path || tab.canonicalPath === path))) : null;
-    const existing = !forceNew && (match || fromFilesPane || (preferred && sameTabFiles.includes(preferred) ? preferred : sameTabFiles[0]));
+    const existing = !forceNew && (match || fromFilesPane || (preferred && sameTabFiles.some(key => key === preferred) ? preferred : sameTabFiles[0]));
     const open = (key: string) => {
-      filesOrigins.current.set(key, source.sessionKey);
+      if (!source.sharedRoot && !fromFilesPane) filesOrigins.current.set(key, source.sessionKey);
       if (target) preferredFilesPane.current.set(target.tabKey, key);
       if (path) {
         const tab = filePreviewStore.get(key).tabs.find(item =>
@@ -939,10 +919,9 @@ function Shell({
       return;
     }
     const key = newFilesPaneKey();
-    if (source.temporary) setTemporaryFiles(current => ({ ...current, [key]: source.sessionKey }));
-    else updateWorkbenchState(current => addWorkbenchFilesPane(current, anchor, key, source.sessionKey));
+    updateWorkbenchState(current => addWorkbenchFilesPane(current, anchor, key, source.sessionKey));
     open(key);
-  }, [activeTabState, filePreviewStore, focusWorkbenchPane, focusedPaneKey, showToast, t, temporaryFiles, updateWorkbenchState, workbenchState]);
+  }, [activeTabState, filePreviewStore, focusWorkbenchPane, focusedPaneKey, showToast, t, updateWorkbenchState, workbenchState]);
 
   const paneOrigins = useRef({ sessionsByKey, archivedPaneKeys, workbenchState });
   paneOrigins.current = { sessionsByKey, archivedPaneKeys, workbenchState };
@@ -952,7 +931,6 @@ function Shell({
       !tabKey
       || !activeKey
       || activeSession?.kind === "channel"
-      || temporaryFiles[activeKey]
       || creatingPane
       || (activeTabState?.paneKeys.length ?? 0) >= MAX_WORKBENCH_PANES
       || temporarySessionsRef.current[activeKey]
@@ -1001,7 +979,6 @@ function Shell({
     navigate,
     showToast,
     t,
-    temporaryFiles,
     updateWorkbenchState,
   ]);
 
@@ -1009,7 +986,6 @@ function Shell({
     if (
       !activeKey
       || activeSession?.kind === "channel"
-      || temporaryFiles[activeKey]
       || !nativeSessionKeys.has(paneKey)
       || paneKey === activeKey
       || (activeTabState?.paneKeys.length ?? 0) >= MAX_WORKBENCH_PANES
@@ -1032,7 +1008,6 @@ function Shell({
     nativeSessionKeys,
     navigate,
     sessionsByKey,
-    temporaryFiles,
     updateWorkbenchState,
   ]);
 
@@ -1043,7 +1018,6 @@ function Shell({
       return;
     }
     if (!activeTabKey || !activeTabState || !activeTabState.paneKeys.includes(paneKey)) return;
-    if (activeTabKey.startsWith("temp:") && !isFilesPane(paneKey)) return;
     const remaining = activeTabState.paneKeys.filter(key => key !== paneKey && (isFilesPane(key) || sessionsByKey.has(key) || temporarySessions[key]));
     const next = remaining.find(key => !activeTabState.minimizedPaneKeys?.includes(key)) ?? remaining[0];
     const origin = filesOrigins.current.get(paneKey);
@@ -1051,16 +1025,14 @@ function Shell({
       filesOrigins.current.delete(paneKey);
       filePreviewStore.delete(paneKey);
     }
-    if (temporaryFiles[paneKey]) {
-      setTemporaryFiles(current => Object.fromEntries(Object.entries(current).filter(([id]) => id !== paneKey)));
-    } else updateWorkbenchState(current => detachWorkbenchPane(current, activeTabKey, paneKey));
+    updateWorkbenchState(current => detachWorkbenchPane(current, activeTabKey, paneKey));
     if (maximizedPane?.key === paneKey) setMaximizedPane(null);
     if (paneKey === activeKey) {
       if (next) focusWorkbenchPane(next, true);
       else if (origin && sessionsByKey.has(origin)) focusWorkbenchPane(origin, true);
       else navigate(defaultShellRoute(), { animate: false, replace: true });
     }
-  }, [activeKey, activeTabKey, activeTabState, filePreviewStore, focusWorkbenchPane, maximizedPane, navigate, sessionsByKey, temporaryFiles, temporarySessions, updateWorkbenchState]);
+  }, [activeKey, activeTabKey, activeTabState, filePreviewStore, focusWorkbenchPane, maximizedPane, navigate, sessionsByKey, temporarySessions, updateWorkbenchState]);
 
   const onSelectSearchResult = useCallback(
     (key: string, target?: SearchMessageTarget) => {
@@ -1175,21 +1147,19 @@ function Shell({
   }, [activeTabKey, onActivateWorkbenchPane]);
 
   const sourcesForFilesPane = (key: string) => {
-    const temporarySource = temporaryFiles[key];
-    if (temporarySource) return fileSources.has(temporarySource) ? [fileSources.get(temporarySource)!] : [];
     const preferred = filesOrigins.current.get(key) ?? activeTabState?.filePanes?.[key]?.sourceSessionKey;
     const orderedKeys = [...new Set([preferred, ...(activeTabState?.paneKeys ?? []), ...fileSources.keys()])];
     return orderedKeys.flatMap(id => {
       const source = id && fileSources.get(id);
-      return source && !source.temporary ? [source] : [];
+      return source ? [source] : [];
     });
   };
 
   const onOpenFilesPane = () => {
     const existing = activeTabState?.paneKeys.find(isFilesPane);
-    if (existing) { onActivateWorkbenchPane(existing); return; }
     const source = activeSession ? fileSources.get(activeSession.key) : undefined;
     if (source) openWorkspaceFile(source);
+    else if (existing) onActivateWorkbenchPane(existing);
   };
 
   const onOpenSubagentChat = useCallback(async (

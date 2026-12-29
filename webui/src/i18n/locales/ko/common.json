@@ -2674,6 +2674,8 @@
     "truncated": "파일이 커서 미리보기가 잘렸습니다."
   },
   "filesPane": {
+    "projects": "프로젝트",
+    "workspace": "작업 공간",
     "projectFiles": "프로젝트 파일",
     "showTree": "파일 트리 표시",
     "hideTree": "파일 트리 숨기기",

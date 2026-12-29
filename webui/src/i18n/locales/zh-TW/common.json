@@ -2674,6 +2674,8 @@
     "truncated": "檔案較大，因此預覽內容已截斷。"
   },
   "filesPane": {
+    "projects": "專案",
+    "workspace": "工作區",
     "projectFiles": "專案檔案",
     "showTree": "顯示檔案樹",
     "hideTree": "隱藏檔案樹",

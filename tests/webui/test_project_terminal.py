@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
@@ -8,6 +9,7 @@ from websockets.datastructures import Headers
 from websockets.http11 import Request
 from websockets.protocol import State
 
+from nanobot.execution.project_terminal import ProjectTerminalRuntime
 from nanobot.webui.project_terminal import ProjectTerminal
 
 ORIGIN = "https://example.test"
@@ -26,30 +28,19 @@ def terminal(tmp_path, monkeypatch):
     projects_root = tmp_path / "projects"
     root = projects_root / "demo"
     root.mkdir(parents=True)
-    scratch = tmp_path / "scratch"
-    default_workspace = tmp_path / "default-workspace"
+    default_workspace = protected / "workspace"
     default_workspace.mkdir()
-
-    def _project_mount(path):
-        if path != root:
-            raise ValueError("not a mapped project")
-
-    def _scratch_mount(path):
-        if path != scratch:
-            raise ValueError("not the scratch folder")
-
-    runtime = SimpleNamespace(
-        project_mount=Mock(side_effect=_project_mount),
-        scratch_mount=Mock(side_effect=_scratch_mount),
-        ensure_scratch=Mock(return_value=scratch),
-        serve=AsyncMock(),
+    runtime = ProjectTerminalRuntime(
+        Path("/usr/bin/docker"), projects_root, Path("/host/projects"), "image", 1000, 1000,
+        default_workspace, Path("/host/.nanobot/workspace"),
     )
+    monkeypatch.setattr(ProjectTerminalRuntime, "serve", AsyncMock())
     monkeypatch.setattr("nanobot.webui.project_terminal.ProjectTerminalRuntime.from_env", lambda: runtime)
     workspaces = SimpleNamespace(existing_scope_for_session_key=Mock(return_value=SimpleNamespace(project_path=root)))
     manager = ProjectTerminal(
         workspaces, protected_paths=(protected,), default_workspace=default_workspace,
     )
-    return manager, workspaces, protected, default_workspace, scratch
+    return manager, workspaces, protected, default_workspace, projects_root
 
 
 def _connection(origin=ORIGIN):
@@ -76,7 +67,6 @@ def test_terminal_availability_checks_scope_without_issuing_a_ticket(terminal):
     owner = _connection()
     runtime = manager.runtime
     assert manager.available(owner, KEY, WS_URL)
-    runtime.project_mount.assert_called_once()
     assert not manager._tickets
 
     assert not manager.available(_connection("https://other.test"), KEY, WS_URL)
@@ -84,7 +74,6 @@ def test_terminal_availability_checks_scope_without_issuing_a_ticket(terminal):
     assert not manager.available(owner, KEY, WS_URL)
     workspaces.existing_scope_for_session_key.return_value = None
     assert not manager.available(owner, KEY, WS_URL)
-    runtime.project_mount.assert_called_once()
     runtime.serve.assert_not_awaited()
 
 
@@ -97,7 +86,7 @@ def test_terminal_does_not_mount_gateway_state_or_unknown_sessions(terminal):
     assert manager.issue(owner, KEY, WS_URL).status_code == 403
     workspaces.existing_scope_for_session_key.return_value = None
     assert manager.issue(owner, KEY, WS_URL).status_code == 404
-    manager.runtime.project_mount.assert_not_called()
+    manager.runtime.serve.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -112,49 +101,23 @@ async def test_terminal_scope_is_revalidated_before_start(terminal):
     manager.runtime.serve.assert_not_awaited()
 
 
-def test_default_chat_terminal_uses_dedicated_scratch_folder(terminal):
-    manager, workspaces, _, default_workspace, scratch = terminal
-    owner = _connection()
-    workspaces.existing_scope_for_session_key.return_value = SimpleNamespace(project_path=default_workspace)
-    assert manager.available(owner, KEY, WS_URL)
-    manager.runtime.ensure_scratch.assert_called()
-    manager.runtime.scratch_mount.assert_called_with(scratch)
-    manager.runtime.project_mount.assert_not_called()
-    assert manager.issue(owner, KEY, WS_URL).status_code == 200
-    assert manager._tickets and next(iter(manager._tickets.values())).project == scratch
-
-
 @pytest.mark.asyncio
-async def test_default_chat_terminal_serves_scratch_folder(terminal):
-    manager, workspaces, _, default_workspace, scratch = terminal
+async def test_default_chat_terminal_serves_workspace(terminal):
+    manager, workspaces, protected, default_workspace, _ = terminal
     owner, endpoint = _connection(), _connection()
     workspaces.existing_scope_for_session_key.return_value = SimpleNamespace(project_path=default_workspace)
+    assert manager.available(owner, KEY, WS_URL)
     ticket = manager.issue(owner, KEY, WS_URL).result["token"]
     assert manager.authorize(endpoint, endpoint.request, {"token": [ticket]}, {owner}) is None
     await manager.serve(endpoint)
-    manager.runtime.serve.assert_awaited_once_with(endpoint, scratch)
+    manager.runtime.serve.assert_awaited_once_with(endpoint, default_workspace)
+    assert not (protected.parent / "scratch").exists()
 
 
-def test_default_chat_terminal_creates_missing_scratch_folder(terminal):
-    manager, workspaces, _, default_workspace, scratch = terminal
+def test_project_terminal_fails_closed_when_either_root_overlaps_protected_state(terminal):
+    manager, _, protected, workspace, projects = terminal
     owner = _connection()
-    workspaces.existing_scope_for_session_key.return_value = SimpleNamespace(project_path=default_workspace)
-
-    def _ensure():
-        scratch.mkdir(exist_ok=True)
-        return scratch
-
-    manager.runtime.ensure_scratch.side_effect = _ensure
-    assert not scratch.exists()
-    assert manager.available(owner, KEY, WS_URL)
-    assert scratch.is_dir()
-    assert manager.issue(owner, KEY, WS_URL).status_code == 200
-
-
-def test_default_chat_terminal_unavailable_when_scratch_cannot_be_created(terminal):
-    manager, workspaces, _, default_workspace, scratch = terminal
-    owner = _connection()
-    workspaces.existing_scope_for_session_key.return_value = SimpleNamespace(project_path=default_workspace)
-    manager.runtime.ensure_scratch.side_effect = OSError("read-only filesystem")
-    assert not manager.available(owner, KEY, WS_URL)
-    assert manager.issue(owner, KEY, WS_URL).status_code == 403
+    for private in (workspace / "gateway.json", projects / "gateway-state", protected.parent):
+        manager._protected = (protected, private)
+        assert not manager.available(owner, KEY, WS_URL)
+        assert manager.issue(owner, KEY, WS_URL).status_code == 403

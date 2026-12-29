@@ -9,21 +9,33 @@ import pytest
 from nanobot.execution.project_terminal import ProjectTerminalRuntime, _size
 
 
-def test_terminal_only_mounts_the_configured_project(tmp_path):
-    root = tmp_path / "projects"
-    project = root / "demo"
-    nested = project / "subdir"
-    nested.mkdir(parents=True)
-    runtime = ProjectTerminalRuntime(Path("/usr/bin/docker"), root, Path("/host/projects"), "image", 1000, 1000)
-    with pytest.raises(ValueError):
-        runtime.create_argv("terminal", root)
-    with pytest.raises(ValueError):
-        runtime.create_argv("terminal", tmp_path)
-    with pytest.raises(ValueError):
-        runtime.create_argv("terminal", nested)
-    argv = runtime.create_argv("terminal", project)
-    assert argv.count("--mount") == 1
-    assert argv[argv.index("--mount") + 1] == "type=bind,src=/host/projects/demo,dst=/workspace,bind-recursive=disabled"
+@pytest.fixture
+def runtime(tmp_path):
+    projects = tmp_path / "projects"
+    (projects / "demo" / "subdir").mkdir(parents=True)
+    workspace = tmp_path / ".nanobot" / "workspace"
+    workspace.mkdir(parents=True)
+    return ProjectTerminalRuntime(
+        Path("/usr/bin/docker"), projects, Path("/host/projects"), "image", 1000, 1000,
+        workspace, Path("/host/.nanobot/workspace"),
+    )
+
+
+def test_terminal_mounts_only_projects_and_workspace(runtime, tmp_path):
+    root = runtime.local_root
+    private_tmp = tmp_path / "tmp"
+    private_tmp.mkdir()
+    for invalid in (root, tmp_path, root / "demo" / "subdir", private_tmp):
+        with pytest.raises(ValueError):
+            runtime.create_argv("terminal", invalid)
+    argv = runtime.create_argv("terminal", root / "demo")
+    assert [argv[i + 1] for i, arg in enumerate(argv) if arg == "--mount"] == [
+        "type=bind,src=/host/projects,dst=/access/projects,bind-recursive=disabled",
+        "type=bind,src=/host/.nanobot/workspace,dst=/access/workspace,bind-recursive=disabled",
+    ]
+    assert argv[argv.index("-w") + 1] == "/access/projects/demo"
+    default_argv = runtime.create_argv("terminal", runtime.workspace_local)
+    assert default_argv[default_argv.index("-w") + 1] == "/access/workspace"
     assert argv[argv.index("--user") + 1] == "1000:1000"
     assert {"--network=none", "--cap-drop=ALL", "--read-only", "--pull=never", "--log-driver=none"} <= set(argv)
     assert "--security-opt=no-new-privileges" in argv
@@ -37,10 +49,8 @@ def test_untrusted_resize_is_bounded(value):
 
 @pytest.mark.skipif(sys.platform != "linux", reason="Linux PTY runtime")
 @pytest.mark.asyncio
-async def test_owner_disconnect_does_not_interrupt_terminal_removal(tmp_path, monkeypatch):
-    project = tmp_path / "demo"
-    project.mkdir()
-    runtime = ProjectTerminalRuntime(Path("/usr/bin/docker"), tmp_path, Path("/host/projects"), "image", 1000, 1000)
+async def test_owner_disconnect_does_not_interrupt_terminal_removal(runtime, monkeypatch):
+    project = runtime.local_root / "demo"
     rm_started, finish_rm, removed = asyncio.Event(), asyncio.Event(), asyncio.Event()
 
     async def control(argv):
@@ -75,62 +85,10 @@ async def test_owner_disconnect_does_not_interrupt_terminal_removal(tmp_path, mo
             await asyncio.gather(running, return_exceptions=True)
 
 
-def test_terminal_scratch_sits_beside_the_projects_root_and_is_created_on_demand(tmp_path):
-    root = tmp_path / "projects"
-    root.mkdir()
-    runtime = ProjectTerminalRuntime(Path("/usr/bin/docker"), root, Path("/host/projects"), "image", 1000, 1000)
-    scratch = tmp_path / "scratch"
-    assert runtime.scratch_root() == scratch
-    assert not scratch.exists()
-    assert runtime.ensure_scratch() == scratch
-    assert scratch.is_dir()
-    argv = runtime.create_argv("terminal", runtime.scratch_root())
-    assert argv.count("--mount") == 1
-    assert argv[argv.index("--mount") + 1] == "type=bind,src=/host/scratch,dst=/workspace,bind-recursive=disabled"
-    nested = scratch / "nested"
-    nested.mkdir()
+def test_terminal_revalidates_both_roots_before_building_docker_args(runtime, tmp_path):
+    runtime.workspace_local.rmdir()
+    private = tmp_path / "private"
+    private.mkdir()
+    runtime.workspace_local.symlink_to(private, target_is_directory=True)
     with pytest.raises(ValueError):
-        runtime.create_argv("terminal", nested)
-
-
-def test_terminal_explicit_scratch_mapping(tmp_path):
-    root = tmp_path / "projects"
-    root.mkdir()
-    scratch = tmp_path / "shared" / "scratch"
-    scratch.parent.mkdir()
-    runtime = ProjectTerminalRuntime(
-        Path("/usr/bin/docker"), root, Path("/host/projects"), "image", 1000, 1000,
-        scratch_local=scratch, scratch_host=Path("/host/shared/scratch"),
-    )
-    created = runtime.ensure_scratch()
-    assert created == scratch.resolve()
-    assert runtime.scratch_mount(created) == Path("/host/shared/scratch")
-    argv = runtime.create_argv("terminal", created)
-    assert argv[argv.index("--mount") + 1] == "type=bind,src=/host/shared/scratch,dst=/workspace,bind-recursive=disabled"
-
-
-@pytest.mark.parametrize("blocker", ["file", "symlink"])
-def test_terminal_ensure_scratch_fails_closed(tmp_path, blocker):
-    root = tmp_path / "projects"
-    root.mkdir()
-    runtime = ProjectTerminalRuntime(Path("/usr/bin/docker"), root, Path("/host/projects"), "image", 1000, 1000)
-    scratch = tmp_path / "scratch"
-    if blocker == "file":
-        scratch.write_text("not a directory")
-    else:
-        target = tmp_path / "elsewhere"
-        target.mkdir()
-        scratch.symlink_to(target, target_is_directory=True)
-    with pytest.raises((OSError, ValueError)):
-        runtime.ensure_scratch()
-
-
-def test_terminal_ensure_scratch_rejects_a_folder_inside_the_projects_root(tmp_path):
-    root = tmp_path / "projects"
-    root.mkdir()
-    runtime = ProjectTerminalRuntime(
-        Path("/usr/bin/docker"), root, Path("/host/projects"), "image", 1000, 1000,
-        scratch_local=root / "scratch", scratch_host=Path("/host/projects/scratch"),
-    )
-    with pytest.raises(ValueError):
-        runtime.ensure_scratch()
+        runtime.create_argv("terminal", runtime.local_root / "demo")

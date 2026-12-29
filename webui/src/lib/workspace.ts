@@ -54,6 +54,16 @@ export function sameWorkspacePath(
   return normalizeWorkspacePath(a) === normalizeWorkspacePath(b);
 }
 
+/** Convert a canonical host path to its wire path inside a Files root. */
+export function workspaceRelativePath(path: string, root: string): string | undefined {
+  if (!path || !root) return undefined;
+  const normalized = normalizeWorkspacePath(path);
+  const base = normalizeWorkspacePath(root);
+  if (normalized === base) return ".";
+  const prefix = base === "/" ? base : `${base}/`;
+  return normalized.startsWith(prefix) ? normalized.slice(prefix.length) : undefined;
+}
+
 export function workspacePathCompletionQuery(path: string): { path: string; query: string } | null {
   const draft = path.trim();
   if (!isAbsoluteWorkspacePath(draft)) return null;

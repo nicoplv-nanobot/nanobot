@@ -112,7 +112,12 @@ def test_scan_is_bounded_even_if_entries_are_skipped(tmp_path: Path, monkeypatch
 
 
 @pytest.fixture
-async def file_list_gateway(tmp_path, history, monkeypatch):
+async def file_list_gateway(tmp_path, history, monkeypatch, request):
+    monkeypatch.delenv("NANOBOT_TERMINAL_PROJECTS", raising=False)
+    if getattr(request, "param", False):
+        projects = tmp_path / "projects"
+        projects.mkdir()
+        monkeypatch.setenv("NANOBOT_TERMINAL_PROJECTS", str(projects))
     monkeypatch.setattr("nanobot.webui.workspaces.get_webui_dir", lambda: tmp_path / "webui-state")
     default = tmp_path / "default"
     default.mkdir()
@@ -131,13 +136,15 @@ async def file_list_gateway(tmp_path, history, monkeypatch):
     token = gateway.tokens.issue_api_token(300)
 
     async def get(key: str, query: str = "", *, authorized: bool = True) -> Response:
+        route = key if key.startswith("/api/files") else f"/api/sessions/{quote(key, safe='')}/file-list"
         request = Request(
-            f"/api/sessions/{quote(key, safe='')}/file-list{query}",
+            route + query,
             Headers({"Authorization": f"Bearer {token}"}) if authorized else Headers(),
         )
         response = await gateway.http.dispatch(SimpleNamespace(remote_address=("127.0.0.1", 1234)), request)
         assert isinstance(response, Response)
-        assert response.headers["Cache-Control"] == "no-store"
+        if not key.startswith("/api/files/temp"):
+            assert response.headers["Cache-Control"] == "no-store"
         return response
 
     return gateway, get
@@ -222,3 +229,68 @@ async def test_route_does_not_fall_back_for_lost_project(tmp_path, history, file
     other.mkdir()
     create_symlink(default, other, target_is_directory=True)
     assert (await get("websocket:legacy")).status_code == 404
+
+
+@pytest.mark.parametrize("file_list_gateway", [True], indirect=True)
+async def test_shared_files_use_only_approved_roots(tmp_path, history, file_list_gateway, create_symlink) -> None:
+    gateway, get = file_list_gateway
+    workspace = tmp_path / "default"
+    projects = tmp_path / "projects"
+    project = projects / "selected"
+    project.mkdir()
+    temp = tmp_path / "temp"
+    temp.mkdir()
+    (temp / "secret.txt").write_text("not in Files", encoding="utf-8")
+    (project / " notes %26 #draft.txt ").write_text("project contents", encoding="utf-8")
+    create_symlink(projects / "escaped", temp, target_is_directory=True)
+    create_symlink(project / "link.txt", temp / "secret.txt")
+    for key, path, mode in (("selected", project, "restricted"), ("previous-temp", temp, "full")):
+        history.sessions.save(Session(key=f"websocket:{key}", metadata={
+            WORKSPACE_SCOPE_METADATA_KEY: {"project_path": str(path), "access_mode": mode},
+        }))
+    history.sessions.save(Session(key="websocket:private", metadata={SESSION_TYPE_KEY: "internal"}))
+
+    routes = ("/api/files", "/api/files/projects/list", "/api/files/workspace/preview")
+    for route in routes:
+        assert (await get(route, authorized=False)).status_code == 401
+    assert json.loads((await get("/api/files")).body) == {
+        "shared_mode": True, "projects": str(projects), "workspace": str(workspace),
+    }
+    assert (await get("/api/files/temp/list")).status_code == 404
+    result = await get("/api/files/projects/list", "?path=selected")
+    assert result.status_code == 200
+    assert json.loads(result.body)["entries"] == [
+        {"name": " notes %26 #draft.txt ", "path": "selected/ notes %26 #draft.txt ", "kind": "file"},
+    ]
+    encoded_path = quote("selected/ notes %26 #draft.txt ", safe="")
+    preview = await get("/api/files/projects/preview", f"?path={encoded_path}")
+    assert preview.status_code == 200
+    assert json.loads(preview.body)["content"] == "project contents"
+    assert (await get("/api/files/workspace/preview", "?path=default.txt")).status_code == 200
+    for path in ("../temp", str(temp), "escaped"):
+        assert (await get("/api/files/projects/list", f"?path={quote(path, safe='')}")).status_code == 403
+    for path in ("../temp/secret.txt", str(temp / "secret.txt"), "selected/link.txt"):
+        assert (await get("/api/files/projects/preview", f"?path={quote(path, safe='')}")).status_code == 403
+    for key, status in (("selected", 200), ("previous-temp", 403), ("private", 404), ("unknown", 404)):
+        assert (await get(f"websocket:{key}")).status_code == status
+    assert gateway.workspaces.scope_for_session_key("websocket:selected").metadata() == {
+        "project_path": str(project), "access_mode": "restricted",
+    }
+    assert gateway.workspaces.scope_for_session_key("websocket:previous-temp").metadata() == {
+        "project_path": str(temp), "access_mode": "full",
+    }
+
+
+def test_shared_files_hide_protected_subtrees(tmp_path, monkeypatch) -> None:
+    from nanobot.webui.shared_files import SharedFiles
+
+    monkeypatch.delenv("NANOBOT_TERMINAL_PROJECTS", raising=False)
+    sessions = tmp_path / "sessions"
+    sessions.mkdir()
+    (sessions / "private.sqlite3").touch()
+    files = SharedFiles(tmp_path, protected=(sessions,))
+    assert files.browse("workspace", "list", ".")["entries"] == []
+    with pytest.raises(WorkspaceScopeError, match="not accessible"):
+        files.browse("workspace", "list", "sessions")
+    with pytest.raises(WorkspaceScopeError, match="not accessible"):
+        files.browse("workspace", "preview", "sessions/private.sqlite3")

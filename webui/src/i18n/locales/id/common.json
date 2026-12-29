@@ -2674,6 +2674,8 @@
     "truncated": "Pratinjau dipotong karena file ini besar."
   },
   "filesPane": {
+    "projects": "Proyek",
+    "workspace": "Ruang kerja",
     "projectFiles": "File proyek",
     "showTree": "Tampilkan pohon file",
     "hideTree": "Sembunyikan pohon file",

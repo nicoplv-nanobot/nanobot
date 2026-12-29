@@ -2674,6 +2674,8 @@
     "truncated": "文件较大，当前只显示前半部分预览。"
   },
   "filesPane": {
+    "projects": "项目",
+    "workspace": "工作区",
     "projectFiles": "项目文件",
     "showTree": "显示文件树",
     "hideTree": "隐藏文件树",

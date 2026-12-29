@@ -43,6 +43,7 @@ describe("App layout", () => {
     expect(requestMutationSpy.mock.calls.some(([action]) => action === "project.terminal.open")).toBe(false);
   });
   it("opens the terminal from a focused Files pane using its selected project", async () => {
+    mockFetchRoutes({ "/api/files": { shared_mode: false } });
     vi.mocked(fetchBootstrap).mockResolvedValue({
       token: "tok", api_token: "api-tok", ws_path: "/", runtime_capabilities: { project_terminal: true },
     });
@@ -585,6 +586,7 @@ describe("App layout", () => {
     }));
     window.history.replaceState(null, "", "/#/chat/websocket%3Aalpha");
     mockFetchRoutes({
+      "/api/files": { shared_mode: false },
       "/api/webui/sidebar-state": { workbench: { version: 1, tabs: {
         "tab:alpha": { paneKeys: ["websocket:alpha", "websocket:beta"], layout: "columns" },
       } } },

@@ -1,3 +1,4 @@
+import type { SharedFileRoot } from "@/lib/endpoints/previews";
 import { useCallback, useState, useSyncExternalStore } from "react";
 
 export interface WorkspaceFileSource {
@@ -7,6 +8,7 @@ export interface WorkspaceFileSource {
   rootPath: string;
   projectName: string;
   scopeKey: string;
+  sharedRoot?: SharedFileRoot;
 }
 
 export interface PreviewTab {

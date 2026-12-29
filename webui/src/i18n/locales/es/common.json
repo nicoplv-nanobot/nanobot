@@ -2674,6 +2674,8 @@
     "truncated": "La vista previa está truncada porque el archivo es grande."
   },
   "filesPane": {
+    "projects": "Proyectos",
+    "workspace": "Espacio de trabajo",
     "projectFiles": "Archivos del proyecto",
     "showTree": "Mostrar árbol de archivos",
     "hideTree": "Ocultar árbol de archivos",

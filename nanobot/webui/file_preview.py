@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import base64
+import os
 import re
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO
 from urllib.parse import unquote, urlparse
 
 from nanobot.config.paths import get_media_dir
@@ -57,18 +58,24 @@ def file_preview_payload(
 
     try:
         with open(resolved, "rb") as f:
-            prefix = f.read(12)
-            mime = _image_mime(prefix)
-            limit = MAX_IMAGE_PREVIEW_BYTES if mime else max_bytes
-            raw = prefix + f.read(max(0, limit + 1 - len(prefix)))
-        size = resolved.stat().st_size
+            return read_file_preview(f, resolved=resolved, root=scope.project_path, max_bytes=max_bytes)
     except OSError as e:
         raise WebUIFilePreviewError(500, "failed to read file") from e
 
+
+def read_file_preview(
+    stream: BinaryIO, *, resolved: Path, root: Path, max_bytes: int = MAX_FILE_PREVIEW_BYTES,
+) -> dict[str, Any]:
+    prefix = stream.read(12)
+    mime = _image_mime(prefix)
+    limit = MAX_IMAGE_PREVIEW_BYTES if mime else max_bytes
+    raw = prefix + stream.read(max(0, limit + 1 - len(prefix)))
+    size = os.fstat(stream.fileno()).st_size
+
     metadata = {
         "path": str(resolved),
-        "display_path": _display_path(resolved, scope.project_path),
-        "project_path": str(scope.project_path),
+        "display_path": _display_path(resolved, root),
+        "project_path": str(root),
         "size": size,
     }
     if mime:

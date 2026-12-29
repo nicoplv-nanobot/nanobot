@@ -55,8 +55,8 @@ class ProjectTerminalRuntime:
     image: str
     uid: int
     gid: int
-    scratch_local: Path | None = None
-    scratch_host: Path | None = None
+    workspace_local: Path
+    workspace_host: Path
 
     @classmethod
     def from_env(cls) -> ProjectTerminalRuntime | None:
@@ -75,106 +75,59 @@ class ProjectTerminalRuntime:
             gid = int(os.environ.get("NANOBOT_TERMINAL_GID", "1000"))
             if not 0 < uid < 2**31 or not 0 < gid < 2**31:
                 return None
-            local = local.resolve(strict=True)
-            if not local.is_dir() or not docker.is_file() or not os.access(docker, os.X_OK):
+            if not docker.is_file() or not os.access(docker, os.X_OK):
                 return None
             if not stat.S_ISSOCK(Path(_DAEMON).stat().st_mode):
                 return None
-            scratch_local_raw = os.environ.get("NANOBOT_TERMINAL_SCRATCH", "")
-            scratch_host_raw = os.environ.get("NANOBOT_TERMINAL_HOST_SCRATCH", "")
-            if bool(scratch_local_raw) != bool(scratch_host_raw):
-                return None
-            if scratch_local_raw:
-                scratch_local = Path(scratch_local_raw)
-                scratch_host = Path(scratch_host_raw)
-                if not all(path.is_absolute() and path != Path("/") for path in (scratch_local, scratch_host)):
-                    return None
-                if ".." in scratch_host.parts:
-                    return None
-                if scratch_local == local or scratch_local.is_relative_to(local) or local.is_relative_to(scratch_local):
-                    return None
-                if scratch_host == host or scratch_host.is_relative_to(host) or host.is_relative_to(scratch_host):
-                    return None
-            else:
-                if local.parent == Path("/") or host.parent == Path("/"):
-                    return None
-                scratch_local = local.parent / "scratch"
-                scratch_host = host.parent / "scratch"
+            workspace_local = Path(os.environ.get("NANOBOT_TERMINAL_WORKSPACE", ""))
+            workspace_host = Path(os.environ.get("NANOBOT_TERMINAL_HOST_WORKSPACE", ""))
+            runtime = cls(docker, local, host, image, uid, gid, workspace_local, workspace_host)
+            runtime.validate_roots()
         except (OSError, RuntimeError, ValueError):
             return None
-        return cls(docker, local, host, image, uid, gid, scratch_local, scratch_host)
+        return runtime
 
-    def scratch_root(self) -> Path:
-        """Dedicated folder mounted for chats that have no project of their own.
+    def validate_roots(self) -> None:
+        for path in (self.local_root, self.workspace_local):
+            if path.resolve(strict=True) != path or not path.is_dir() or path == Path("/"):
+                raise ValueError("Terminal needs canonical local directories")
+        for path in (self.host_root, self.workspace_host):
+            if not path.is_absolute() or path == Path("/") or ".." in path.parts or any(
+                c in str(path) for c in ',"\r\n'
+            ):
+                raise ValueError("Terminal needs absolute Docker host directories")
+        for projects, workspace in ((self.local_root, self.workspace_local), (self.host_root, self.workspace_host)):
+            if projects.is_relative_to(workspace) or workspace.is_relative_to(projects):
+                raise ValueError("Projects and Workspace must be separate roots")
 
-        Beside the projects directory, at the root of its parent folder, so
-        the projects directory itself stays free of non-project folders.
-        """
-        return self.scratch_local or self.local_root.parent / "scratch"
-
-    def scratch_host_path(self) -> Path:
-        return self.scratch_host or self.host_root.parent / "scratch"
-
-    def ensure_scratch(self) -> Path:
-        """Create the scratch folder on first use and return its canonical path."""
-        configured = self.scratch_root()
-        if configured.is_symlink():
-            raise ValueError("Scratch folder must not be a symlink")
-        created = not configured.is_dir()
-        configured.mkdir(parents=False, exist_ok=True)
-        if configured.is_symlink() or not configured.is_dir():
-            raise ValueError("Scratch folder is not a directory")
-        if created:
-            # The gateway may run as a different uid than the shell worker.
-            os.chmod(configured, 0o777)
-        scratch = configured.resolve(strict=True)
-        local = self.local_root.resolve(strict=True)
-        if scratch == local or scratch.is_relative_to(local) or local.is_relative_to(scratch):
-            raise ValueError("Scratch folder must sit beside the projects directory")
-        return scratch
-
-    def scratch_mount(self, root: Path) -> Path:
-        scratch = root.resolve(strict=True)
-        if scratch != root or not scratch.is_dir():
-            raise ValueError("Scratch path changed")
-        if scratch != self.scratch_root().resolve(strict=True):
-            raise ValueError("Scratch folder is not the configured scratch folder")
-        local = self.local_root.resolve(strict=True)
-        if scratch == local or scratch.is_relative_to(local) or local.is_relative_to(scratch):
-            raise ValueError("Scratch folder must sit beside the projects directory")
-        path = self.scratch_host_path()
-        if path == Path("/") or any(c in str(path) for c in ',"\r\n'):
-            raise ValueError("Scratch folder is not mapped to the Docker host")
-        return path
-
-    def project_mount(self, root: Path) -> Path:
-        project = root.resolve(strict=True)
-        if project != root or not project.is_dir():
+    def workdir(self, root: Path) -> Path:
+        self.validate_roots()
+        if root.resolve(strict=True) != root or not root.is_dir():
             raise ValueError("Project path changed")
-        relative = project.relative_to(self.local_root)
-        path = self.host_root / relative
-        if len(relative.parts) != 1 or any(c in str(path) for c in ',"\r\n'):
-            raise ValueError("Terminal needs an explicitly mapped project directory")
-        return path
+        if root == self.workspace_local:
+            return Path("/access/workspace")
+        relative = root.relative_to(self.local_root)
+        if len(relative.parts) != 1:
+            raise ValueError("Terminal needs a direct project directory")
+        return Path("/access/projects") / relative
 
     def _argv(self, *args: str) -> list[str]:
         return [str(self.docker), "--host", f"unix://{_DAEMON}", *args]
 
     def create_argv(self, name: str, root: Path) -> list[str]:
-        if root.resolve(strict=False) == self.scratch_root().resolve(strict=False):
-            source = self.scratch_mount(root)
-        else:
-            source = self.project_mount(root)
+        workdir = self.workdir(root)
         return self._argv(
             "create", "--name", name, "--label", f"{_LABEL}=1", "--rm", "--pull=never", "-it",
             "--network=none", "--cap-drop=ALL", "--security-opt=no-new-privileges",
             "--read-only", "--user", f"{self.uid}:{self.gid}", "--init", "--log-driver=none",
             "--pids-limit=64", "--memory=256m", "--memory-swap=256m", "--cpus=1",
             "--ulimit", "nofile=256:256", "--tmpfs", "/tmp:rw,nosuid,nodev,size=32m,mode=1777",
-            "--mount", f"type=bind,src={source},dst=/workspace,bind-recursive=disabled", "-w", "/workspace",
+            "--mount", f"type=bind,src={self.host_root},dst=/access/projects,bind-recursive=disabled",
+            "--mount", f"type=bind,src={self.workspace_host},dst=/access/workspace,bind-recursive=disabled",
+            "-w", str(workdir),
             "--entrypoint", "/usr/bin/timeout", self.image, "--foreground", "-s", "KILL", "1h",
             "/usr/bin/env", "-i", "PATH=/usr/bin:/bin", "TERM=xterm-256color", "HOME=/tmp",
-            "PS1=project $ ", "/usr/local/bin/python3", "-I", "-c", _SHELL,
+            r"PS1=\w $ ", "/usr/local/bin/python3", "-I", "-c", _SHELL,
         )
 
     @staticmethod

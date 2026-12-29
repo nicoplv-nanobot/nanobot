@@ -2692,6 +2692,8 @@
     "truncated": "Podgląd został skrócony, ponieważ plik jest duży."
   },
   "filesPane": {
+    "projects": "Projekty",
+    "workspace": "Obszar roboczy",
     "projectFiles": "Pliki projektu",
     "showTree": "Pokaż drzewo plików",
     "hideTree": "Ukryj drzewo plików",

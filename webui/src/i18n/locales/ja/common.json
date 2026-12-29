@@ -2674,6 +2674,8 @@
     "truncated": "ファイルが大きいため、プレビューは途中まで表示されています。"
   },
   "filesPane": {
+    "projects": "プロジェクト",
+    "workspace": "ワークスペース",
     "projectFiles": "プロジェクトのファイル",
     "showTree": "ファイルツリーを表示",
     "hideTree": "ファイルツリーを非表示",

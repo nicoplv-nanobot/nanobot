@@ -2683,6 +2683,8 @@
     "truncated": "התצוגה מקוצרת בגלל גודל הקובץ."
   },
   "filesPane": {
+    "projects": "פרויקטים",
+    "workspace": "סביבת עבודה",
     "projectFiles": "קובצי הפרויקט",
     "showTree": "הצגת עץ הקבצים",
     "hideTree": "הסתרת עץ הקבצים",

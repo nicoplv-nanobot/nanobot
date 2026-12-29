@@ -2674,6 +2674,8 @@
     "truncated": "L’aperçu est tronqué car le fichier est volumineux."
   },
   "filesPane": {
+    "projects": "Projets",
+    "workspace": "Espace de travail",
     "projectFiles": "Fichiers du projet",
     "showTree": "Afficher l’arborescence des fichiers",
     "hideTree": "Masquer l’arborescence des fichiers",

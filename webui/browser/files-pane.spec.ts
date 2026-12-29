@@ -6,11 +6,22 @@ test("Files shares the action bar without shifting the panes and toggles the tre
   await page.emulateMedia({ reducedMotion: "reduce" });
   await installArchiveCatalog(page);
   await page.route("**/api/sessions/*/webui-thread*", route => route.fulfill({ json: { schemaVersion: 3, projection: "events", events: [] } }));
-  await page.route("**/file-list?*", route => route.fulfill({ json: {
-    project_path: "/demo/guide", path: ".", entries: [{ path: "notes.txt", name: "notes.txt", kind: "file" }], truncated: false,
+  await page.route("**/api/files", route => route.fulfill({ json: {
+    shared_mode: true, projects: "/demo", workspace: "/workspace",
   } }));
-  await page.route("**/file-preview?*", route => route.fulfill({ json: {
-    project_path: "/demo/guide", path: "/demo/guide/notes.txt", display_path: "notes.txt", kind: "text", content: "File contents", size: 13,
+  await page.route("**/api/files/projects/list?*", route => {
+    const path = new URL(route.request().url()).searchParams.get("path");
+    return route.fulfill({ json: {
+      project_path: "/demo", path, entries: path === "guide"
+        ? [{ path: "guide/notes.txt", name: "notes.txt", kind: "file" }]
+        : [{ path: "guide", name: "guide", kind: "directory" }], truncated: false,
+    } });
+  });
+  await page.route("**/api/files/workspace/list?*", route => route.fulfill({ json: {
+    project_path: "/workspace", path: ".", entries: [{ path: "workspace.txt", name: "workspace.txt", kind: "file" }], truncated: false,
+  } }));
+  await page.route("**/api/files/projects/preview?*", route => route.fulfill({ json: {
+    project_path: "/demo", path: "/demo/guide/notes.txt", display_path: "guide/notes.txt", kind: "text", content: "File contents", size: 13,
   } }));
   await page.goto("/#/chat/websocket%3Asample-0");
   const actions = page.getByTestId("topbar-thread-actions");
@@ -121,5 +132,33 @@ test("the desktop pane bar follows layout order and switches between independent
   for (const explorer of await explorers.all()) {
     await expect(explorer).toBeInViewport({ ratio: 1 });
     expect(await explorer.evaluate(button => button.scrollWidth <= button.clientWidth)).toBe(true);
+  }
+});
+
+test("Files starts in Workspace for default and out-of-root sessions, and never offers Temp", async ({ page }) => {
+  await installArchiveCatalog(page);
+  await page.route("**/api/sessions/*/webui-thread*", route => route.fulfill({ json: { schemaVersion: 3, projection: "events", events: [] } }));
+  await page.route("**/api/files", route => route.fulfill({ json: {
+    shared_mode: true, projects: "/approved-projects", workspace: "/demo/cover",
+  } }));
+  await page.route("**/api/files/*/list?*", route => {
+    const root = new URL(route.request().url()).pathname.split("/")[3];
+    return route.fulfill({ json: {
+      project_path: root === "workspace" ? "/demo/cover" : "/approved-projects", path: ".",
+      entries: [{ path: `${root}.txt`, name: `${root}.txt`, kind: "file" }], truncated: false,
+    } });
+  });
+  for (const id of ["sample-4", "sample-0"]) {
+    await page.goto(`/#/chat/websocket%3A${id}`);
+    await page.getByTestId("topbar-thread-actions").getByRole("button", { name: "Add pane" }).click();
+    await page.getByRole("menuitem", { name: "Files", exact: true }).click();
+    const files = page.getByTestId("files-pane").filter({ visible: true });
+    const roots = files.getByRole("combobox", { name: "Project files" });
+    await expect(files.getByRole("button", { name: "workspace.txt" })).toBeVisible();
+    await expect(roots.getByRole("option")).toHaveText(["Projects", "Workspace"]);
+    await roots.selectOption({ label: "Projects" });
+    await expect(files.getByRole("button", { name: "projects.txt" })).toBeVisible();
+    await roots.selectOption({ label: "Workspace" });
+    await expect(files.getByRole("button", { name: "workspace.txt" })).toBeVisible();
   }
 });

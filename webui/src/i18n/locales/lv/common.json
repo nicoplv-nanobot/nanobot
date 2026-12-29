@@ -2683,6 +2683,8 @@
     "truncated": "Priekšskatījums ir saīsināts, jo šis fails ir liels."
   },
   "filesPane": {
+    "projects": "Projekti",
+    "workspace": "Darbvieta",
     "projectFiles": "Projekta faili",
     "showTree": "Rādīt failu koku",
     "hideTree": "Slēpt failu koku",

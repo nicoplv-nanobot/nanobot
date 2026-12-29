@@ -2674,6 +2674,8 @@
     "truncated": "Bản xem trước bị cắt vì tệp này lớn."
   },
   "filesPane": {
+    "projects": "Dự án",
+    "workspace": "Không gian làm việc",
     "projectFiles": "Tệp dự án",
     "showTree": "Hiện cây tệp",
     "hideTree": "Ẩn cây tệp",

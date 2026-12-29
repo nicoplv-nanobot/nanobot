@@ -68,3 +68,18 @@ export function fetchProjectFileList(token: string, key: string, path: string, s
   const query = new URLSearchParams({ path });
   return request(`/api/sessions/${encodeURIComponent(key)}/file-list?${query}`, token, { cache: "no-store", signal });
 }
+
+export type SharedFileRoot = "workspace" | "projects";
+export type SharedFileRoots = Partial<Record<SharedFileRoot, string>> & { shared_mode: boolean };
+
+export function fetchSharedFileRoots(token: string, signal?: AbortSignal): Promise<SharedFileRoots> {
+  return request("/api/files", token, { cache: "no-store", signal });
+}
+
+export function fetchSharedFileList(token: string, root: SharedFileRoot, path: string, signal?: AbortSignal): Promise<ProjectFileList> {
+  return request(`/api/files/${root}/list?${new URLSearchParams({ path })}`, token, { cache: "no-store", signal });
+}
+
+export function fetchSharedFilePreview(token: string, root: SharedFileRoot, path: string): Promise<FilePreviewPayload> {
+  return request(`/api/files/${root}/preview?${new URLSearchParams({ path })}`, token, { cache: "no-store" });
+}
