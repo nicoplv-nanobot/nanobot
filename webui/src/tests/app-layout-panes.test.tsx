@@ -42,7 +42,7 @@ describe("App layout", () => {
     expect(requestMutationSpy).toHaveBeenCalledWith("project.terminal.status", { session_key: "websocket:alpha" });
     expect(requestMutationSpy.mock.calls.some(([action]) => action === "project.terminal.open")).toBe(false);
   });
-  it("opens the terminal from a focused Files pane using its selected project", async () => {
+  it("restores the Terminal alongside Files and chat after reload, unless closed", async () => {
     mockFetchRoutes({ "/api/files": { shared_mode: false } });
     vi.mocked(fetchBootstrap).mockResolvedValue({
       token: "tok", api_token: "api-tok", ws_path: "/", runtime_capabilities: { project_terminal: true },
@@ -56,7 +56,7 @@ describe("App layout", () => {
     requestMutationSpy.mockImplementation(async (name) => name === "project.terminal.status" ? { available: true } : {});
     window.history.replaceState(null, "", "/#/chat/websocket%3Aalpha");
     const user = userEvent.setup();
-    render(<App />);
+    let app = render(<App />);
 
     const addPane = async () => user.click(await screen.findByRole("button", { name: "Add pane" }));
     await addPane();
@@ -69,6 +69,23 @@ describe("App layout", () => {
 
     expect(requestMutationSpy).toHaveBeenCalledWith("project.terminal.status", { session_key: "websocket:beta" });
     expect(await screen.findByTestId("project-terminal")).toHaveTextContent("websocket:beta");
+    const paneOrder = () => Array.from(screen.getByTestId("pane-grid").children, pane => pane.getAttribute("aria-label"));
+    const initialOrder = paneOrder();
+    expect(initialOrder).toHaveLength(3);
+    await waitFor(() => expect(setSidebarStateSpy).toHaveBeenCalled());
+    const savedSidebarState = setSidebarStateSpy.mock.lastCall![0];
+    mockFetchRoutes({ "/api/files": { shared_mode: false }, "/api/webui/sidebar-state": savedSidebarState });
+
+    app.unmount();
+    app = render(<App />);
+    expect(await screen.findByTestId("project-terminal")).toHaveTextContent("websocket:beta");
+    expect(paneOrder()).toEqual(initialOrder);
+    await user.click(screen.getByTestId("topbar-detach-pane-terminal:project"));
+    expect(screen.queryByTestId("project-terminal")).not.toBeInTheDocument();
+
+    app.unmount();
+    render(<App />);
+    await waitFor(() => expect(paneOrder()).toEqual(initialOrder.filter(pane => pane !== "Terminal")));
   });
 
   it.each(["new conversation", "focus change"] as const)("keeps the terminal in its layout position after a %s", async (action) => {

@@ -81,6 +81,34 @@ import {
 const SESSION_UPDATES_STORAGE_KEY = "nanobot-webui.sidebar.session-updates.v1";
 const isFilesPane = isWorkbenchFilesPaneKey;
 const PROJECT_TERMINAL_KEY = "terminal:project";
+const TERMINAL_LAYOUT_KEY = "nanobot-webui.terminal-layout.v1";
+
+type TerminalLayout = {
+  tab: string;
+  session: string;
+  focusFrom: string | null;
+  panesBefore: readonly string[];
+};
+
+function readTerminalLayout(): TerminalLayout | null {
+  try {
+    const value = JSON.parse(window.sessionStorage.getItem(TERMINAL_LAYOUT_KEY) ?? "null");
+    if (value && typeof value.tab === "string" && typeof value.session === "string"
+      && (value.focusFrom === null || typeof value.focusFrom === "string")
+      && Array.isArray(value.panesBefore) && value.panesBefore.every((key: unknown) => typeof key === "string")) {
+      return value;
+    }
+  } catch { /* Storage is optional. */ }
+  return null;
+}
+
+function writeTerminalLayout(layout: TerminalLayout | null) {
+  try {
+    if (layout) window.sessionStorage.setItem(TERMINAL_LAYOUT_KEY, JSON.stringify(layout));
+    else window.sessionStorage.removeItem(TERMINAL_LAYOUT_KEY);
+  } catch { /* Storage is optional. */ }
+}
+
 const ProjectTerminalPane = lazy(() => import("@/components/workbench/ProjectTerminalPane"));
 const newFilesPaneKey = () => `files:${Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, "0")).join("")}`;
 const FilesPane = lazyWithPreload(() => import("@/components/workbench/FilesPane").then(({ FilesPane: component }) => ({ default: component })));
@@ -390,16 +418,11 @@ function Shell({
     return workbenchTabForPane(workbenchState, focusedPaneKey);
   }, [focusedPaneKey, activeSession?.kind, temporarySessions, workbenchState]);
   const activeTabKey = activeTabMatch?.tabKey ?? null;
-  const [terminal, setTerminal] = useState<{
-    tab: string;
-    session: string;
-    focusFrom: string | null;
-    panesBefore: readonly string[];
-  } | null>(null);
+  const [terminal, setTerminal] = useState(readTerminalLayout);
+  // Store layout only, per browser tab. Remounting always requests a fresh shell.
+  useEffect(() => writeTerminalLayout(terminal), [terminal]);
   const baseTab = activeTabMatch?.tab;
-  // Keep the terminal intent across tab switches: liveTerminal gates on the
-  // active tab, so the pane only renders in its own tab but survives trips
-  // away and back (the shell reconnects when the pane remounts).
+  // Restore the pane only in its owning workbench and on the local gateway.
   const liveTerminal = projectTerminalEnabled && localActive && terminal && terminal.tab === activeTabKey
     && topicSessions.some(session => session.key === terminal.session) ? terminal : null;
   // Keep the terminal's layout slot local. Count surviving predecessors so
@@ -1768,7 +1791,10 @@ function Shell({
                       titleOverrides={sidebarState.title_overrides}
                       sessions={topicSessions}
                       onSectionChange={onSettingsSectionChange}
-                      onLogout={isManagedDesktopWindow() ? undefined : onLogout}
+                      onLogout={isManagedDesktopWindow() ? undefined : () => {
+                        writeTerminalLayout(null);
+                        onLogout();
+                      }}
                       onRestart={onRestart}
                       onNativeEngineRestart={onNativeEngineRestart}
                       isRestarting={isRestarting}
