@@ -24,6 +24,9 @@ _ENV = {"PATH": os.defpath, "HOME": "/nonexistent", "DOCKER_CONFIG": "/nonexiste
 _DAEMON = "/var/run/docker.sock"
 _MAX_INPUT_BYTES = 64 * 1024
 _LABEL = "com.nanobot.project-terminal"
+_TERMINAL_ROOT = Path("/terminal")
+_PROJECTS_MOUNT = _TERMINAL_ROOT / "projects"
+_WORKSPACE_MOUNT = _TERMINAL_ROOT / "workspace"
 # A filesystem Unix socket in the project could otherwise cross the network namespace.
 # This additional filter stacks on top of Docker's default security profile.
 _SHELL = """\
@@ -105,11 +108,11 @@ class ProjectTerminalRuntime:
         if root.resolve(strict=True) != root or not root.is_dir():
             raise ValueError("Project path changed")
         if root == self.workspace_local:
-            return Path("/access/workspace")
+            return _WORKSPACE_MOUNT
         relative = root.relative_to(self.local_root)
         if len(relative.parts) != 1:
             raise ValueError("Terminal needs a direct project directory")
-        return Path("/access/projects") / relative
+        return _PROJECTS_MOUNT / relative
 
     def _argv(self, *args: str) -> list[str]:
         return [str(self.docker), "--host", f"unix://{_DAEMON}", *args]
@@ -122,8 +125,8 @@ class ProjectTerminalRuntime:
             "--read-only", "--user", f"{self.uid}:{self.gid}", "--init", "--log-driver=none",
             "--pids-limit=64", "--memory=256m", "--memory-swap=256m", "--cpus=1",
             "--ulimit", "nofile=256:256", "--tmpfs", "/tmp:rw,nosuid,nodev,size=32m,mode=1777",
-            "--mount", f"type=bind,src={self.host_root},dst=/access/projects,bind-recursive=disabled",
-            "--mount", f"type=bind,src={self.workspace_host},dst=/access/workspace,bind-recursive=disabled",
+            "--mount", f"type=bind,src={self.host_root},dst={_PROJECTS_MOUNT},bind-recursive=disabled",
+            "--mount", f"type=bind,src={self.workspace_host},dst={_WORKSPACE_MOUNT},bind-recursive=disabled",
             "-w", str(workdir),
             "--entrypoint", "/usr/bin/timeout", self.image, "--foreground", "-s", "KILL", "1h",
             "/usr/bin/env", "-i", "PATH=/usr/bin:/bin", "TERM=xterm-256color", "HOME=/tmp",

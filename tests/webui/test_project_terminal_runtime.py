@@ -30,12 +30,12 @@ def test_terminal_mounts_only_projects_and_workspace(runtime, tmp_path):
             runtime.create_argv("terminal", invalid)
     argv = runtime.create_argv("terminal", root / "demo")
     assert [argv[i + 1] for i, arg in enumerate(argv) if arg == "--mount"] == [
-        "type=bind,src=/host/projects,dst=/access/projects,bind-recursive=disabled",
-        "type=bind,src=/host/.nanobot/workspace,dst=/access/workspace,bind-recursive=disabled",
+        "type=bind,src=/host/projects,dst=/terminal/projects,bind-recursive=disabled",
+        "type=bind,src=/host/.nanobot/workspace,dst=/terminal/workspace,bind-recursive=disabled",
     ]
-    assert argv[argv.index("-w") + 1] == "/access/projects/demo"
+    assert argv[argv.index("-w") + 1] == "/terminal/projects/demo"
     default_argv = runtime.create_argv("terminal", runtime.workspace_local)
-    assert default_argv[default_argv.index("-w") + 1] == "/access/workspace"
+    assert default_argv[default_argv.index("-w") + 1] == "/terminal/workspace"
     assert argv[argv.index("--user") + 1] == "1000:1000"
     assert {"--network=none", "--cap-drop=ALL", "--read-only", "--pull=never", "--log-driver=none"} <= set(argv)
     assert "--security-opt=no-new-privileges" in argv

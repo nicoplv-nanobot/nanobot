@@ -1,6 +1,6 @@
 # WebUI project terminal
 
-Choose **+ Add pane → Terminal** in the default chat or in a conversation assigned to an eligible project. The shell opens at `/access/workspace` for the default chat, or `/access/projects/<project>` for a project chat. Use `cd /access` to switch between the two roots. Files shows these same locations when the gateway's shared view is enabled. Closing the pane, leaving its workbench, or disconnecting from the WebUI ends the shell. The terminal does not resume a shell after reload, share its input/output with the agent, or forward to a different instance.
+Choose **+ Add pane → Terminal** in the default chat or in a conversation assigned to an eligible project. The shell opens at `/terminal/workspace` for the default chat, or `/terminal/projects/<project>` for a project chat. Use `cd /terminal` to see both folders. Files shows these same locations when the gateway's shared view is enabled. Closing the pane, leaving its workbench, or disconnecting from the WebUI ends the shell. The terminal does not resume a shell after reload, share its input/output with the agent, or forward to a different instance.
 
 ## Enabling it on a development gateway
 
