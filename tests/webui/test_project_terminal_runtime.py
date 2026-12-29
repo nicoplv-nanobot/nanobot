@@ -25,7 +25,7 @@ def test_terminal_mounts_only_projects_and_workspace(runtime, tmp_path):
     root = runtime.local_root
     private_tmp = tmp_path / "tmp"
     private_tmp.mkdir()
-    for invalid in (root, tmp_path, root / "demo" / "subdir", private_tmp):
+    for invalid in (tmp_path, root / "demo" / "subdir", private_tmp):
         with pytest.raises(ValueError):
             runtime.create_argv("terminal", invalid)
     argv = runtime.create_argv("terminal", root / "demo")
@@ -34,6 +34,8 @@ def test_terminal_mounts_only_projects_and_workspace(runtime, tmp_path):
         "type=bind,src=/host/.nanobot/workspace,dst=/terminal/workspace,bind-recursive=disabled",
     ]
     assert argv[argv.index("-w") + 1] == "/terminal/projects/demo"
+    projects_argv = runtime.create_argv("terminal", root)
+    assert projects_argv[projects_argv.index("-w") + 1] == "/terminal/projects"
     default_argv = runtime.create_argv("terminal", runtime.workspace_local)
     assert default_argv[default_argv.index("-w") + 1] == "/terminal/workspace"
     assert argv[argv.index("--user") + 1] == "1000:1000"

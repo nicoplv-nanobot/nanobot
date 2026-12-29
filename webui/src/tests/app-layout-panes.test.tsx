@@ -13,11 +13,11 @@ import { fetchBootstrap } from "@/lib/bootstrap";
 import { openOverview } from "./open-overview";
 
 vi.mock("@/components/workbench/ProjectTerminalPane", () => ({
-  default: ({ sessionKey }: { sessionKey: string }) => <div data-testid="project-terminal">{sessionKey}</div>,
+  default: ({ sessionKey }: { sessionKey: string | null }) => <div data-testid="project-terminal">{sessionKey}</div>,
 }));
 
 describe("App layout", () => {
-  it.each([false, true])("offers the project terminal only when the gateway marks the chat eligible (%s)", async (available) => {
+  it.each([false, true])("offers Terminal only when the gateway makes it available (%s)", async (available) => {
     vi.mocked(fetchBootstrap).mockResolvedValue({
       token: "tok", api_token: "api-tok", ws_path: "/", runtime_capabilities: { project_terminal: true },
     });
@@ -39,9 +39,36 @@ describe("App layout", () => {
     } else {
       expect(within(menu).queryByRole("menuitem", { name: "Terminal", exact: true })).not.toBeInTheDocument();
     }
-    expect(requestMutationSpy).toHaveBeenCalledWith("project.terminal.status", { session_key: "websocket:alpha" });
+    expect(requestMutationSpy).toHaveBeenCalledWith("project.terminal.status", {});
     expect(requestMutationSpy.mock.calls.some(([action]) => action === "project.terminal.open")).toBe(false);
   });
+  it("opens Terminal from the shared Projects folder without a selected project", async () => {
+    mockFetchRoutes({ "/api/files": { shared_mode: true, projects: "/projects", workspace: "/workspace" } });
+    vi.mocked(fetchBootstrap).mockResolvedValue({
+      token: "tok", api_token: "api-tok", ws_path: "/", runtime_capabilities: { project_terminal: true },
+    });
+    scenario.mockClientStatus = "open";
+    scenario.mockSessions = [{
+      key: "websocket:alpha", chatId: "alpha", channel: "websocket",
+      createdAt: null, updatedAt: null, title: "Alpha", preview: "",
+      workspaceScope: { project_path: "/workspace", access_mode: "restricted" },
+    }];
+    requestMutationSpy.mockImplementation(async (name, payload) => name === "project.terminal.status"
+      ? { available: !payload?.session_key } : {});
+    window.history.replaceState(null, "", "/#/chat/websocket%3Aalpha");
+    const user = userEvent.setup();
+    render(<App />);
+    const addPane = async () => user.click(await screen.findByRole("button", { name: "Add pane" }));
+    await addPane();
+    await user.click(await screen.findByRole("menuitem", { name: "Files", exact: true }));
+    const root = await screen.findByRole("combobox", { name: "Project files" });
+    await user.selectOptions(root, within(root).getByRole("option", { name: "Projects", exact: true }));
+    await addPane();
+    await user.click(await screen.findByRole("menuitem", { name: "Terminal", exact: true }));
+    expect(await screen.findByTestId("project-terminal")).toBeEmptyDOMElement();
+    expect(requestMutationSpy).toHaveBeenCalledWith("project.terminal.status", {});
+  });
+
   it("restores the Terminal alongside Files and chat after reload, unless closed", async () => {
     mockFetchRoutes({ "/api/files": { shared_mode: false } });
     vi.mocked(fetchBootstrap).mockResolvedValue({
@@ -67,7 +94,6 @@ describe("App layout", () => {
     await addPane();
     await user.click(await screen.findByRole("menuitem", { name: "Terminal", exact: true }));
 
-    expect(requestMutationSpy).toHaveBeenCalledWith("project.terminal.status", { session_key: "websocket:beta" });
     expect(await screen.findByTestId("project-terminal")).toHaveTextContent("websocket:beta");
     const paneOrder = () => Array.from(screen.getByTestId("pane-grid").children, pane => pane.getAttribute("aria-label"));
     const initialOrder = paneOrder();

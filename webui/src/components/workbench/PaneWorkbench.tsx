@@ -665,8 +665,7 @@ export function PaneWorkbench({
   const filesPresent = orderedPanes.some((pane) => pane.kind === "files");
   const restorePanes = orderedPanes.filter((pane) => minimized.has(pane.key));
   const attachTopics = onAttachPane ? attachableTopics ?? [] : [];
-  const terminalPresent = orderedPanes.some((pane) => pane.kind === "terminal");
-  const addMenuDisabled = addPaneDisabled && !(onOpenFiles && filesPresent) && !(onOpenTerminal && terminalPresent);
+  const addMenuDisabled = addPaneDisabled && !(onOpenFiles && filesPresent) && !onOpenTerminal;
   const menuClassName = "zen-no-scrollbar max-h-[min(var(--radix-dropdown-menu-content-available-height),22rem)] w-64";
   const headerActions = chrome ? (
     <div data-workbench-pane-action className="host-no-drag order-last flex min-w-0 items-center gap-0.5">
@@ -819,7 +818,7 @@ export function PaneWorkbench({
               </DropdownMenuItem>
             ) : null}
             {onOpenTerminal ? (
-              <DropdownMenuItem disabled={addPaneDisabled && !terminalPresent} onSelect={() => {
+              <DropdownMenuItem onSelect={() => {
                 captureLayout();
                 onOpenTerminal();
               }}>

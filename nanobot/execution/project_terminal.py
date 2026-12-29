@@ -109,6 +109,8 @@ class ProjectTerminalRuntime:
             raise ValueError("Project path changed")
         if root == self.workspace_local:
             return _WORKSPACE_MOUNT
+        if root == self.local_root:
+            return _PROJECTS_MOUNT
         relative = root.relative_to(self.local_root)
         if len(relative.parts) != 1:
             raise ValueError("Terminal needs a direct project directory")

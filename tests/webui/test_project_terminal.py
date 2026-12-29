@@ -62,31 +62,28 @@ def test_terminal_ticket_is_same_origin_single_use_and_webui_bound(terminal):
     assert manager.authorize(endpoint, _request(), query, {owner}) == 403
 
 
-def test_terminal_availability_checks_scope_without_issuing_a_ticket(terminal):
-    manager, workspaces, protected, _, _ = terminal
+def test_terminal_availability_does_not_issue_a_ticket(terminal):
+    manager, _, _, _, _ = terminal
     owner = _connection()
     runtime = manager.runtime
     assert manager.available(owner, KEY, WS_URL)
     assert not manager._tickets
 
     assert not manager.available(_connection("https://other.test"), KEY, WS_URL)
-    workspaces.existing_scope_for_session_key.return_value = SimpleNamespace(project_path=protected)
-    assert not manager.available(owner, KEY, WS_URL)
-    workspaces.existing_scope_for_session_key.return_value = None
-    assert not manager.available(owner, KEY, WS_URL)
     runtime.serve.assert_not_awaited()
 
 
-def test_terminal_does_not_mount_gateway_state_or_unknown_sessions(terminal):
-    manager, workspaces, protected, _, _ = terminal
-    owner = _connection()
-    workspaces.existing_scope_for_session_key.return_value = SimpleNamespace(project_path=protected.parent)
-    assert manager.issue(owner, KEY, WS_URL).status_code == 403
-    workspaces.existing_scope_for_session_key.return_value = SimpleNamespace(project_path=protected)
-    assert manager.issue(owner, KEY, WS_URL).status_code == 403
-    workspaces.existing_scope_for_session_key.return_value = None
-    assert manager.issue(owner, KEY, WS_URL).status_code == 404
-    manager.runtime.serve.assert_not_awaited()
+@pytest.mark.parametrize("scope_path", ("protected", "parent", None))
+@pytest.mark.asyncio
+async def test_terminal_uses_projects_when_session_has_no_supported_directory(terminal, scope_path):
+    manager, workspaces, protected, _, projects = terminal
+    owner, endpoint = _connection(), _connection()
+    path = {"protected": protected, "parent": protected.parent}.get(scope_path)
+    workspaces.existing_scope_for_session_key.return_value = SimpleNamespace(project_path=path) if path else None
+    ticket = manager.issue(owner, KEY, WS_URL).result["token"]
+    assert manager.authorize(endpoint, endpoint.request, {"token": [ticket]}, {owner}) is None
+    await manager.serve(endpoint)
+    manager.runtime.serve.assert_awaited_once_with(endpoint, projects)
 
 
 @pytest.mark.asyncio
@@ -119,5 +116,19 @@ def test_project_terminal_fails_closed_when_either_root_overlaps_protected_state
     owner = _connection()
     for private in (workspace / "gateway.json", projects / "gateway-state", protected.parent):
         manager._protected = (protected, private)
-        assert not manager.available(owner, KEY, WS_URL)
-        assert manager.issue(owner, KEY, WS_URL).status_code == 403
+        for session in (KEY, None):
+            assert not manager.available(owner, session, WS_URL)
+            assert manager.issue(owner, session, WS_URL).status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_terminal_without_session_starts_in_projects(terminal):
+    manager, workspaces, _, _, projects = terminal
+    owner, endpoint = _connection(), _connection()
+    assert manager.available(owner, None, WS_URL)
+    assert not manager.available(_connection("https://other.test"), None, WS_URL)
+    ticket = manager.issue(owner, None, WS_URL).result["token"]
+    assert manager.authorize(endpoint, endpoint.request, {"token": [ticket]}, {owner}) is None
+    await manager.serve(endpoint)
+    manager.runtime.serve.assert_awaited_once_with(endpoint, projects)
+    workspaces.existing_scope_for_session_key.assert_not_called()

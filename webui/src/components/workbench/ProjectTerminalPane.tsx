@@ -11,7 +11,7 @@ import { readTerminalTheme } from "@/lib/terminal-theme";
 
 const MAX_BUFFER_BYTES = 2 * 1024 * 1024;
 
-export default function ProjectTerminalPane({ sessionKey, active }: { sessionKey: string; active: boolean }) {
+export default function ProjectTerminalPane({ sessionKey, active }: { sessionKey: string | null; active: boolean }) {
   const { t } = useTranslation();
   const { client } = useClient();
   const toast = useToast();
@@ -61,7 +61,8 @@ export default function ProjectTerminalPane({ sessionKey, active }: { sessionKey
       }
       for (let offset = 0; offset < bytes.length; offset += 16384) socket.send(bytes.subarray(offset, offset + 16384));
     });
-    void client.requestMutation<{ token: string }>("project.terminal.open", { session_key: sessionKey }).then(({ token }) => {
+    void client.requestMutation<{ token: string }>("project.terminal.open", sessionKey === null
+      ? {} : { session_key: sessionKey }).then(({ token }) => {
       if (disposed) return;
       if (typeof token !== "string" || !token) throw new Error("Missing terminal ticket");
       const url = new URL("/api/terminal", window.location.href);

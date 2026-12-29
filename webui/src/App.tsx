@@ -85,7 +85,7 @@ const TERMINAL_LAYOUT_KEY = "nanobot-webui.terminal-layout.v1";
 
 type TerminalLayout = {
   tab: string;
-  session: string;
+  session: string | null;
   focusFrom: string | null;
   panesBefore: readonly string[];
 };
@@ -93,7 +93,7 @@ type TerminalLayout = {
 function readTerminalLayout(): TerminalLayout | null {
   try {
     const value = JSON.parse(window.sessionStorage.getItem(TERMINAL_LAYOUT_KEY) ?? "null");
-    if (value && typeof value.tab === "string" && typeof value.session === "string"
+    if (value && typeof value.tab === "string" && (value.session === null || typeof value.session === "string")
       && (value.focusFrom === null || typeof value.focusFrom === "string")
       && Array.isArray(value.panesBefore) && value.panesBefore.every((key: unknown) => typeof key === "string")) {
       return value;
@@ -423,8 +423,7 @@ function Shell({
   useEffect(() => writeTerminalLayout(terminal), [terminal]);
   const baseTab = activeTabMatch?.tab;
   // Restore the pane only in its owning workbench and on the local gateway.
-  const liveTerminal = projectTerminalEnabled && localActive && terminal && terminal.tab === activeTabKey
-    && topicSessions.some(session => session.key === terminal.session) ? terminal : null;
+  const liveTerminal = projectTerminalEnabled && localActive && terminal?.tab === activeTabKey ? terminal : null;
   // Keep the terminal's layout slot local. Count surviving predecessors so
   // removing a pane before the terminal doesn't move it past a newly added pane.
   const panesBeforeTerminal = liveTerminal?.panesBefore;
@@ -486,13 +485,12 @@ function Shell({
     setActiveFilesProject(current => current?.paneKey === paneKey && current.sessionKey === sessionKey
       ? current : { paneKey, sessionKey });
   }, []);
-  const terminalSource = activeFilesProject?.paneKey === focusedPaneKey && activeFilesProject.sessionKey
-    ? sessionsByKey.get(activeFilesProject.sessionKey) : activeSession;
-  const terminalSessionKey = projectTerminalEnabled && chatVisible && activeTabKey && !temporaryChatActive
-    && terminalSource?.kind !== "channel" ? terminalSource?.key ?? null : null;
-  const terminalProjectPath = terminalSource
-    ? (workspaceOverrides[terminalSource.chatId] ?? terminalSource.workspaceScope)?.project_path : undefined;
-  const canOpenTerminal = useProjectTerminalAvailability(client, terminalSessionKey, terminalProjectPath);
+  const filesFocused = focusedPaneKey !== null && isFilesPane(focusedPaneKey);
+  const filesSessionKey = activeFilesProject?.paneKey === focusedPaneKey ? activeFilesProject?.sessionKey : null;
+  const terminalSource = filesFocused ? (filesSessionKey ? sessionsByKey.get(filesSessionKey) : null) : activeSession;
+  const terminalEnabled = projectTerminalEnabled && localActive && chatVisible && !!activeTabKey;
+  const terminalSessionKey = !temporaryChatActive && terminalSource?.kind !== "channel" ? terminalSource?.key ?? null : null;
+  const canOpenTerminal = useProjectTerminalAvailability(client, terminalEnabled);
   const activeWorkspaceScope = useMemo<WorkspaceScopePayload | null>(() => {
     if (temporaryChatRequested) {
       return workspaces?.default_scope
@@ -1158,9 +1156,12 @@ function Shell({
   const onOpenTerminal = () => {
     if (!activeTabKey || !focusedPaneKey) return;
     if (liveTerminal) { onActivateWorkbenchPane(PROJECT_TERMINAL_KEY); return; }
-    if (!canOpenTerminal || !terminalSessionKey || !baseTab) return;
+    if (!canOpenTerminal || !baseTab) return;
     setMaximizedPane(null);
-    setTerminal({ tab: activeTabKey, session: terminalSessionKey, focusFrom: focusedPaneKey, panesBefore: baseTab.layoutPaneKeys });
+    setTerminal({
+      tab: activeTabKey, session: terminalSessionKey,
+      focusFrom: focusedPaneKey, panesBefore: baseTab.layoutPaneKeys,
+    });
   };
 
   const onMaximizePane = useCallback((key: string) => {

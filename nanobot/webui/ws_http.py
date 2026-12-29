@@ -515,10 +515,11 @@ class GatewayHTTPHandler:
             with self.bus.admission.activity():
                 if action in {"project.terminal.status", "project.terminal.open"}:
                     session_key = payload.get("session_key")
-                    if not isinstance(session_key, str) or not _is_websocket_channel_session_key(session_key):
-                        return MutationResult.failure(400, "invalid session key")
-                    if self._is_private_session(session_key):
-                        return MutationResult.failure(404, "session not found")
+                    if session_key is not None:
+                        if not isinstance(session_key, str) or not _is_websocket_channel_session_key(session_key):
+                            return MutationResult.failure(400, "invalid session key")
+                        if self._is_private_session(session_key):
+                            return MutationResult.failure(404, "session not found")
                     ws_url = self._bootstrap_ws_url(headers)
                     if action == "project.terminal.status":
                         return MutationResult.success({

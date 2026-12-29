@@ -30,7 +30,7 @@ _MAX_TERMINALS = 4
 @dataclass(frozen=True)
 class _Grant:
     owner: ServerConnection
-    session_key: str
+    session_key: str | None
     origin: str
     project: Path
     expires: float
@@ -63,10 +63,7 @@ class ProjectTerminal:
         self._tickets: dict[str, _Grant] = {}
         self._active = 0
 
-    def _project(self, session_key: str) -> Path:
-        scope = self._workspaces.existing_scope_for_session_key(session_key, require_valid_project=True)
-        if scope is None:
-            raise WorkspaceScopeError("session not found", status=404)
+    def _project(self, session_key: str | None) -> Path:
         runtime = self.runtime
         assert runtime is not None
         workspace, projects = runtime.workspace_local, runtime.local_root
@@ -78,12 +75,21 @@ class ProjectTerminal:
             for path in self._protected
         ):
             raise WorkspaceScopeError("terminal roots overlap protected gateway state", status=403)
-        project = scope.project_path.resolve(strict=True)
-        runtime.workdir(project)
-        return project
+        # The session selects a starting directory, not the terminal's mounts.
+        if session_key is not None:
+            try:
+                scope = self._workspaces.existing_scope_for_session_key(session_key, require_valid_project=True)
+                if scope is not None:
+                    project = scope.project_path.resolve(strict=True)
+                    runtime.workdir(project)
+                    return project
+            except (OSError, RuntimeError, ValueError):
+                pass
+        runtime.workdir(projects)
+        return projects
 
-    def available(self, connection: ServerConnection, session_key: str, ws_url: str) -> bool:
-        """Check session eligibility without issuing a ticket or starting a shell."""
+    def available(self, connection: ServerConnection, session_key: str | None, ws_url: str) -> bool:
+        """Check availability without issuing a ticket or starting a shell."""
         request = connection.request
         if self.runtime is None or request is None or _origin(request, ws_url) is None:
             return False
@@ -94,7 +100,7 @@ class ProjectTerminal:
         return True
 
     def issue(
-        self, connection: ServerConnection, session_key: str, ws_url: str,
+        self, connection: ServerConnection, session_key: str | None, ws_url: str,
     ) -> MutationResult:
         if self.runtime is None:
             return MutationResult.failure(404, "project terminal is disabled")
